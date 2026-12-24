@@ -94,11 +94,11 @@ def _focos_data(com_key: str, caixa: tuple, dia: date):
 
 
 def _zoom(oeste, sul, leste, norte) -> float:
-    """Zoom que faz a caixa caber num mapa de uns 700 x 500 pixels."""
+    """Zoom que faz a caixa caber inteira num mapa de uns 700 x 450 pixels, com folga."""
     import math
 
-    largura = max(leste - oeste, (norte - sul) * 1.4, 0.05)
-    return max(5.0, min(12.0, math.log2(700 * 360 / (256 * largura)) - 0.3))
+    largura = max(leste - oeste, (norte - sul) * 700 / 450, 0.05)
+    return max(5.0, min(12.0, math.log2(700 * 360 / (256 * largura)) - 0.8))
 
 
 def _mapa(com, lista, pontos, raio_km):
