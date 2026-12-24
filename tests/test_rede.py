@@ -71,3 +71,16 @@ def test_cadeia_incompleta_tenta_de_novo_com_o_pacote(monkeypatch):
     monkeypatch.setattr(rede, "_pacote_para", lambda host: f"/tmp/pacote-{host}.pem")
     assert rede.get("https://geoserver.exemplo.test/x") == "ok"
     assert chamadas == [True, "/tmp/pacote-geoserver.exemplo.test.pem"]  # nunca verify=False
+
+
+def test_aia_em_pacote_pkcs7():
+    from cryptography.hazmat.primitives.serialization import pkcs7
+
+    raiz_k, inter_k, folha_k = (ec.generate_private_key(ec.SECP256R1()) for _ in range(3))
+    raiz = _cert("Raiz", raiz_k, "Raiz", raiz_k, ca=True)
+    inter = _cert("Intermediaria", inter_k, "Raiz", raiz_k, ca=True)
+    folha = _cert("servidor.test", folha_k, "Intermediaria", inter_k, aia="http://exemplo.test/cadeia.p7c")
+    pacote = pkcs7.serialize_certificates([raiz, inter], serialization.Encoding.DER)
+    extras = rede.intermediarios(folha.public_bytes(serialization.Encoding.PEM), baixar={"http://exemplo.test/cadeia.p7c": pacote}.__getitem__)
+    nomes = sorted(x509.load_pem_x509_certificate(e).subject.rfc4514_string() for e in extras)
+    assert nomes == ["CN=Intermediaria", "CN=Raiz"]

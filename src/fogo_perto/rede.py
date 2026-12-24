@@ -28,15 +28,25 @@ USER_AGENT = "fogo-perto/0.1 (+https://github.com/juarezalves/fogo-perto)"
 _PACOTES: dict[str, str] = {}  # host -> arquivo com certifi + intermediários
 
 
-def _para_pem(conteudo: bytes) -> bytes:
+def _para_pems(conteudo: bytes) -> list[bytes]:
+    """Certificados de um arquivo AIA: DER, PEM ou um pacote PKCS#7 (.p7c), que é o formato de
+    algumas autoridades, como a do certificado da Funai."""
     from cryptography import x509
-    from cryptography.hazmat.primitives.serialization import Encoding
+    from cryptography.hazmat.primitives.serialization import Encoding, pkcs7
 
-    if b"-----BEGIN CERTIFICATE-----" in conteudo:
-        cert = x509.load_pem_x509_certificate(conteudo)
-    else:
-        cert = x509.load_der_x509_certificate(conteudo)
-    return cert.public_bytes(Encoding.PEM)
+    for carregar in (
+        lambda c: [x509.load_pem_x509_certificate(c)],
+        lambda c: [x509.load_der_x509_certificate(c)],
+        pkcs7.load_der_pkcs7_certificates,
+        pkcs7.load_pem_pkcs7_certificates,
+    ):
+        try:
+            certs = carregar(conteudo)
+        except ValueError:
+            continue
+        if certs:
+            return [c.public_bytes(Encoding.PEM) for c in certs]
+    raise ValueError("arquivo AIA em formato desconhecido")
 
 
 def _enderecos_aia(pem: bytes) -> list[str]:
@@ -55,6 +65,8 @@ def _enderecos_aia(pem: bytes) -> list[str]:
 
 def intermediarios(pem_servidor: bytes, baixar=None, niveis: int = 3) -> list[bytes]:
     """Certificados intermediários, buscados pelo AIA a partir do certificado do servidor."""
+    from cryptography import x509
+
     baixar = baixar or (lambda u: requests.get(u, timeout=30, headers={"User-Agent": USER_AGENT}).content)
     out: list[bytes] = []
     atual = pem_servidor
@@ -62,8 +74,11 @@ def intermediarios(pem_servidor: bytes, baixar=None, niveis: int = 3) -> list[by
         urls = _enderecos_aia(atual)
         if not urls:
             break
-        atual = _para_pem(baixar(urls[0]))
-        out.append(atual)
+        emissor = x509.load_pem_x509_certificate(atual).issuer
+        novos = _para_pems(baixar(urls[0]))
+        out += novos
+        # Segue pelo certificado do emissor (num pacote PKCS#7 pode vir mais de um).
+        atual = next((p for p in novos if x509.load_pem_x509_certificate(p).subject == emissor), novos[0])
     return out
 
 
