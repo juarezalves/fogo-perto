@@ -137,9 +137,9 @@ def ler_inpe(conteudo: str) -> list[Foco]:
 
 def _baixar(url: str, timeout: float = 60.0) -> str | None:
     """Texto da URL, ou None se o arquivo não existe (404)."""
-    import requests
+    from . import rede
 
-    r = requests.get(url, timeout=timeout, headers={"User-Agent": USER_AGENT})
+    r = rede.get(url, timeout=timeout)
     if r.status_code == 404:
         return None
     r.raise_for_status()

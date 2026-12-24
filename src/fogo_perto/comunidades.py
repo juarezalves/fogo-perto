@@ -154,17 +154,17 @@ def de_csv_pontos(conteudo: str, tipo: str = "ponto") -> list[Comunidade]:
 
 
 def baixar_funai_tis(uf: str | None = "PA") -> list[Comunidade]:
-    import requests
+    from . import rede
 
-    r = requests.get(url_funai_tis(uf), timeout=180, headers={"User-Agent": "fogo-perto/0.1"})
+    r = rede.get(url_funai_tis(uf), timeout=180)
     r.raise_for_status()
     return de_geojson(r.json(), "terra indígena", "Funai")
 
 
 def baixar_cnuc(uf: str | None = "PA") -> list[Comunidade]:
-    import requests
+    from . import rede
 
-    r = requests.get(CNUC_ZIP, timeout=300, headers={"User-Agent": "fogo-perto/0.1"})
+    r = rede.get(CNUC_ZIP, timeout=300)
     r.raise_for_status()
     return de_shapefile_zip(r.content, "unidade de conservação", "MMA/CNUC", filtro_uf=uf)
 
