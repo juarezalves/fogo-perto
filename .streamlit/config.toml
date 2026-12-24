@@ -1,0 +1,20 @@
+[theme]
+base = "light"
+primaryColor = "#b3261e"
+backgroundColor = "#fbf8f7"
+secondaryBackgroundColor = "#f3ebe9"
+textColor = "#231a19"
+borderColor = "#e5d6d3"
+showWidgetBorder = true
+baseRadius = "0.6rem"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false
+
+[client]
+# O visitante vê só que houve um erro; o detalhe fica no log do app, que só o dono lê.
+showErrorDetails = "none"
+toolbarMode = "viewer"

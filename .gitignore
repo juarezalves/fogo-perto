@@ -1,0 +1,15 @@
+eval/resultados/
+.streamlit/secrets.toml
+.env
+.cache/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+*.geojson
+!data/**/*.geojson
+focos*.csv

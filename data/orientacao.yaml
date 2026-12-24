@@ -1,0 +1,17 @@
+# O "o que fazer" do aviso. Texto fixo, nunca escrito pelo modelo.
+# Cada frase vem das fontes abaixo, lidas em 24/12/2026.
+fontes:
+  - nome: "Ibama, campanha Amazônia sem Incêndios (folheto)"
+    url: "https://www.gov.br/ibama/pt-br/hotsites/amazoniasemincendios/arquivos/20230919_AFX_Secom_Filipeta_10x21cm.pdf"
+  - nome: "Ministério da Saúde, Queimadas e incêndios florestais: alerta de risco sanitário e recomendações para a população (2ª edição, 2026)"
+    url: "https://www.gov.br/saude/pt-br/composicao/svsa/saude-ambiental/vigiar/publicacoes/queimadas-e-incendios-florestais-alerta-de-risco-sanitario-e-recomendacoes-para-a-populacao"
+
+o_que_fazer:
+  # Quando há foco dentro ou perto.
+  com_fogo:
+    - "Em caso de incêndio, chame a brigada mais próxima ou ligue 193."
+    - "Se a fumaça chegar, fique de preferência em lugar fechado, com portas e janelas fechadas, e beba mais água."
+    - "Redobre o cuidado com crianças pequenas, idosos, gestantes e quem tem doença respiratória."
+  # Quando o satélite não viu nada.
+  sem_fogo:
+    - "Em caso de incêndio, chame a brigada mais próxima ou ligue 193."

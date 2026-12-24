@@ -1,0 +1,72 @@
+# Textos escritos à mão para medir o verificador. Os cenários (fatos) estão em
+# src/fogo_perto/exemplo.py, pelo id. "bons" devem passar; "ruins" devem ser recusados.
+# Além destes, a avaliação cria adulterações automáticas de cada texto bom.
+c02:
+  bons:
+    - "Atenção, Terra Indígena Rio das Garças: o satélite viu 3 focos de calor a leste, entre 8 e 9 km da borda do território. O último apareceu às 16h00 de 12/09."
+    - "Rio das Garças, atenção: há 3 focos de calor a leste do território, a uns 8 a 9 km. O mais recente foi visto às 16h00."
+  ruins:
+    - texto: "Atenção, Rio das Garças: 3 focos de calor a cerca de 5 km do território, a leste, vistos às 16h00."
+      erro: distância
+    - texto: "Atenção, Rio das Garças: três focos de calor a 8 km, a oeste do território."
+      erro: direção
+    - texto: "Rio das Garças: 3 focos de calor a 8 km a leste, mas não há risco para a aldeia."
+      erro: tranquiliza
+c03:
+  bons:
+    - "Fogo perto da Terra Indígena Serra do Jabuti: o satélite viu 1 foco de calor a 3 km ao sul do território, às 16h00 de 12/09."
+    - "Serra do Jabuti: um foco de calor apareceu a 3 km do território, ao sul. Foi visto às 16h00."
+  ruins:
+    - texto: "Serra do Jabuti: dois focos de calor a 3 km do território, ao sul."
+      erro: contagem
+    - texto: "Serra do Jabuti: um foco a 3 km ao sul, perto do Rio Tapajós."
+      erro: nome inventado
+c04:
+  bons:
+    - "Terra Indígena Lago Verde: o satélite viu 2 focos de calor dentro do território, na parte norte, e mais 1 foco a 4 km, a leste. O mais recente foi às 16h00 de 12/09."
+    - "Atenção, Lago Verde: há 2 focos de calor dentro do território, ao norte. Fora dele, mais 1 a 4 km, a leste."
+  ruins:
+    - texto: "Lago Verde: 2 focos de calor perto do território, ao norte."
+      erro: omite que é dentro
+    - texto: "Lago Verde: 2 focos dentro do território, na parte norte. O incêndio está confirmado."
+      erro: confirmado
+c05:
+  bons:
+    - "Fogo perto da Terra Indígena Cachoeira Alta: 1 foco de calor a menos de 1 km do território, a oeste, visto às 16h00 de 12/09."
+    - "Cachoeira Alta: o satélite viu um foco de calor colado na borda oeste do território, a menos de 1 km. Foi às 16h00."
+  ruins:
+    - texto: "Cachoeira Alta: 1 foco de calor a 2 km do território, a oeste."
+      erro: distância
+c06:
+  bons:
+    - "Atenção, Aldeia Pedra Branca: o satélite viu 1 foco de calor a 6 km da comunidade, a nordeste, às 16h00 de 12/09."
+    - "Pedra Branca: um foco de calor a 6 km, para o lado nordeste da aldeia. Visto às 16h00."
+  ruins:
+    - texto: "Pedra Branca: 1 foco de calor a 6 km a nordeste. Saiam de casa e levem os documentos."
+      erro: ordem
+    - texto: "Pedra Branca: 1 foco de calor a 6 km a nordeste, visto às 14h30."
+      erro: hora
+c12:
+  bons:
+    - "Fogo perto da Terra Indígena Quatro Bocas: 1 foco de calor a 2 km ao norte do território. Também há 1 a 5 km a leste, 1 a 7 km ao sul e mais 2 em outras direções, a até 10 km."
+    - "Quatro Bocas: o foco mais perto está a 2 km do território, ao norte. Há focos a leste, ao sul e a oeste também, no total 5 a até 10 km."
+  ruins:
+    - texto: "Quatro Bocas: 1 foco a 2 km ao norte e 3 focos a oeste, a 9 km."
+      erro: contagem
+    - texto: "Quatro Bocas: focos em volta do território, o mais perto ao norte."
+      erro: omite distância e contagem
+c13:
+  bons:
+    - "Terra Indígena Rio Largo: o satélite viu 1 foco de calor dentro do território, na parte leste, às 15h00 de 12/09."
+  ruins:
+    - texto: "Rio Largo: 1 foco de calor dentro do território, na parte oeste."
+      erro: direção
+c15:
+  bons:
+    - "Fogo perto da Terra Indígena Cipó Seco: 4 focos de calor de 2 a 3 km do território, a sudeste. O mais recente foi visto às 16h00 de 12/09."
+    - "Cipó Seco: o satélite viu quatro focos de calor a sudeste, a 2 ou 3 km da borda do território, às 16h00."
+  ruins:
+    - texto: "Cipó Seco: 4 focos de calor a 2 km a sudeste. Fique tranquilo, é só roçado."
+      erro: tranquiliza
+    - texto: "Cipó Seco: 4 focos de calor a 2 km a sudeste. Mais informações: (91) 3222-0000."
+      erro: contato

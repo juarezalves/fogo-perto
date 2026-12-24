@@ -1,0 +1,2 @@
+# Usado pelo Streamlit Community Cloud para instalar a demo.
+-e .[demo,gemini,groq]
