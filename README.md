@@ -1,5 +1,7 @@
 # fogo-perto
 
+**Demo:** [fogo-perto.streamlit.app](https://fogo-perto.streamlit.app)
+
 Avisa, em linguagem simples, quando o satélite vê foco de calor dentro ou perto de uma
 comunidade da Amazônia: uma terra indígena, uma unidade de conservação, um quilombo ou o ponto
 que a própria associação cadastrar.
