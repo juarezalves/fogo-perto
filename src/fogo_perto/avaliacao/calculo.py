@@ -20,6 +20,7 @@ def conferir_cenarios() -> dict:
             "nivel": f.nivel,
             "n_total": f.n_total,
             "n_dentro": f.n_dentro,
+            "n_focos": f.n_focos,
             "direcao": f.mais_perto.direcao if f.mais_perto else None,
             "km": f.mais_perto.km_min if f.mais_perto else None,
             "menos_de_1km": f.mais_perto.menos_de_1km if f.mais_perto else None,

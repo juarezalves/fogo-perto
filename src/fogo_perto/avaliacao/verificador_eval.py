@@ -36,6 +36,7 @@ def adulteracoes(t: str, f: Fatos) -> dict[str, str]:
     out: dict[str, str | None] = {}
     g = f.mais_perto
     out["contagem trocada"] = _trocar_primeiro(r"\b(\d+) (focos?)\b", lambda m: f"{int(m.group(1)) + 2} focos", t)
+    out["contagem de pontos trocada"] = _trocar_primeiro(r"\b(\d+) (pontos?)\b", lambda m: f"{int(m.group(1)) + 2} pontos", t)
     out["distância trocada"] = _trocar_primeiro(r"\b(\d+) km\b", lambda m: f"{int(m.group(1)) + 3} km", t)
     dirs = [d for d in DIRECOES if re.search(rf"\b{d}\b", t)]
     if dirs:

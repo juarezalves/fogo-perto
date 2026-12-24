@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -66,6 +67,81 @@ def juntar_repetidos(focos: Iterable[Foco], janela_h: float = 48.0) -> list[tupl
     return [(f, n) for f, n in mantidos]
 
 
+LIGACAO_KM = 1.5  # focos a até esta distância um do outro são o mesmo ponto de fogo
+
+
+@dataclass
+class PontoDeFogo:
+    """Focos vizinhos, que quase sempre são o mesmo fogo: pixels lado a lado do VIIRS ou a
+    mesma frente de fogo vista por satélites diferentes."""
+
+    focos: list[Foco]
+    km: float  # distância do foco mais perto até a comunidade (0 se algum está dentro)
+    direcao: str
+    dentro: bool
+    km_max: float = 0.0  # distância do foco mais longe do ponto
+
+    @property
+    def n_focos(self) -> int:
+        return len(self.focos)
+
+    @property
+    def lat(self) -> float:
+        return sum(f.lat for f in self.focos) / len(self.focos)
+
+    @property
+    def lon(self) -> float:
+        return sum(f.lon for f in self.focos) / len(self.focos)
+
+
+def agrupar_pontos(focos: list[Foco], medidos=None) -> list[list[tuple[Foco, float, str]]]:
+    """Junta focos vizinhos em pontos de fogo (ligação simples).
+
+    Dois focos ficam no mesmo ponto quando estão a até 1,5 km um do outro, ou a até 1,2 vez o
+    pixel do sensor mais grosseiro dos dois (2,4 km para o GOES). Uma fileira de pixels do VIIRS
+    ao longo de uma frente de fogo vira um ponto só.
+    """
+    itens = medidos if medidos is not None else [(f, 0.0, "") for f in focos]
+    pai = list(range(len(itens)))
+
+    def raiz(i: int) -> int:
+        while pai[i] != i:
+            pai[i] = pai[pai[i]]
+            i = pai[i]
+        return i
+
+    for i in range(len(itens)):
+        for j in range(i + 1, len(itens)):
+            a, b = itens[i][0], itens[j][0]
+            tol = max(LIGACAO_KM, 1.2 * max(RESOLUCAO_KM[a.familia], RESOLUCAO_KM[b.familia]))
+            if geo.distancia_pontos_km(a.lat, a.lon, b.lat, b.lon) <= tol:
+                pai[raiz(i)] = raiz(j)
+    grupos: dict[int, list] = defaultdict(list)
+    for i, item in enumerate(itens):
+        grupos[raiz(i)].append(item)
+    return list(grupos.values())
+
+
+def _ponto(comunidade: Comunidade, grupo: list[tuple[Foco, float, str]]) -> PontoDeFogo:
+    focos = [f for f, _d, _r in grupo]
+    internos = [(f, r) for f, d, r in grupo if d == 0.0]
+    if internos:
+        # Direção da parte do território onde o ponto está, pelo centro dos focos de dentro.
+        lat = sum(f.lat for f, _r in internos) / len(internos)
+        lon = sum(f.lon for f, _r in internos) / len(internos)
+        _d, rumo = geo.medir(comunidade.geometria, lat, lon)
+        return PontoDeFogo(focos, 0.0, rumo, True)
+    f, d, rumo = min(grupo, key=lambda x: x[1])
+    return PontoDeFogo(focos, d, rumo, False, max(x[1] for x in grupo))
+
+
+def pontos_de_fogo(comunidade: Comunidade, focos: Iterable[Foco], raio_km: float) -> list[PontoDeFogo]:
+    """Pontos de fogo a até raio_km (para o mapa da demo), depois de juntar repetidos."""
+    unicos = [f for f, _n in juntar_repetidos(list(focos))]
+    medidos = focos_no_raio(comunidade, unicos, raio_km)
+    return [_ponto(comunidade, g) for g in agrupar_pontos([m[0] for m in medidos], medidos)]
+
+
 def _km_inteiro(d: float) -> tuple[int, bool]:
     """Distância arredondada para o aviso. Abaixo de 1 km vira "menos de 1 km"."""
     if d < 1.0:
@@ -112,20 +188,21 @@ def calcular(
         if d <= raio_km:
             medidos.append((f, d, rumo))
 
-    dentro = [(f, rumo) for f, d, rumo in medidos if d == 0.0]
-    fora = [(f, d, rumo) for f, d, rumo in medidos if d > 0.0]
+    pontos = [_ponto(comunidade, grupo) for grupo in agrupar_pontos([m[0] for m in medidos], medidos)]
+    dentro = [p for p in pontos if p.dentro]
+    fora = [p for p in pontos if not p.dentro]
 
-    por_direcao: dict[str, list[float]] = defaultdict(list)
-    for _f, d, rumo in fora:
-        por_direcao[rumo].append(d)
+    por_direcao: dict[str, list[PontoDeFogo]] = defaultdict(list)
+    for p in fora:
+        por_direcao[p.direcao].append(p)
     grupos = []
-    for rumo, ds in por_direcao.items():
-        km_min, menos = _km_inteiro(min(ds))
-        km_max, _ = _km_inteiro(max(ds))
-        grupos.append(Grupo(rumo, len(ds), km_min, km_max, menos))
+    for rumo, ps in por_direcao.items():
+        km_min, menos = _km_inteiro(min(p.km for p in ps))
+        km_max, _ = _km_inteiro(max(max(p.km, p.km_max) for p in ps))
+        grupos.append(Grupo(rumo, len(ps), km_min, km_max, menos, sum(p.n_focos for p in ps)))
     grupos.sort(key=lambda g: (g.menos_de_1km is False, g.km_min, -g.n, geo.DIRECOES.index(g.direcao)))
 
-    direcoes_dentro = sorted({r for _f, r in dentro}, key=lambda r: (r == "centro", geo.DIRECOES.index(r) if r in geo.DIRECOES else 9))
+    direcoes_dentro = sorted({p.direcao for p in dentro}, key=lambda r: (r == "centro", geo.DIRECOES.index(r) if r in geo.DIRECOES else 9))
 
     if dentro:
         nivel = "dentro"
@@ -151,8 +228,10 @@ def calcular(
         nivel=nivel,
         raio_km=raio_km,
         janela_h=janela_h,
-        n_total=len(medidos),
+        n_total=len(pontos),
         n_dentro=len(dentro),
+        n_focos=len(medidos),
+        n_focos_dentro=sum(p.n_focos for p in dentro),
         direcoes_dentro=direcoes_dentro,
         grupos=grupos,
         hora=hora,

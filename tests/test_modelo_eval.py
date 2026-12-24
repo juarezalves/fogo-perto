@@ -26,7 +26,7 @@ class MentirosoLLM:
 
 def test_eco_aprova_tudo():
     r = modelo_eval.avaliar(EcoLLM(), 60, pausa_s=0)
-    assert r["avisos"] == 63 and r["aprovados"] == 63 and r["taxa_aprovacao"] == 1.0
+    assert r["avisos"] == 64 and r["aprovados"] == 64 and r["taxa_aprovacao"] == 1.0
 
 
 def test_mentiroso_recusado_sempre():

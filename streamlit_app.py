@@ -50,7 +50,7 @@ from fogo_perto.llm import build_llm, redact  # noqa: E402
 log = logging.getLogger("demo")
 settings = get_settings()
 FUSO = ZoneInfo(settings.demo_timezone)
-COR_FAMILIA = {"viirs": [214, 39, 40], "modis": [255, 127, 14], "goes": [148, 103, 189], "outro": [127, 127, 127]}
+COR_FAMILIA = {"viirs": [214, 39, 40], "modis": [245, 124, 0], "goes": [123, 31, 162], "outro": [120, 120, 120]}
 ROTULO_NIVEL = {
     "dentro": ("Fogo dentro do território", "red"),
     "perto": ("Fogo perto", "red"),
@@ -93,33 +93,62 @@ def _focos_data(com_key: str, caixa: tuple, dia: date):
     return fontes.baixar_firms(settings.firms_map_key, caixa, dias=2, fontes=("VIIRS_SNPP_SP", "VIIRS_NOAA20_SP"), data=dia - timedelta(days=1))
 
 
-def _mapa(com, lista, raio_km):
+def _zoom(oeste, sul, leste, norte) -> float:
+    """Zoom que faz a caixa caber num mapa de uns 700 x 500 pixels."""
+    import math
+
+    largura = max(leste - oeste, (norte - sul) * 1.4, 0.05)
+    return max(5.0, min(12.0, math.log2(700 * 360 / (256 * largura)) - 0.3))
+
+
+def _mapa(com, lista, pontos, raio_km):
     centro = com.geometria.centroid
     camadas = [
         pdk.Layer(
             "GeoJsonLayer",
-            {"type": "Feature", "geometry": mapping(com.geometria)},
-            stroked=True, filled=not com.e_ponto, get_fill_color=[34, 139, 34, 50], get_line_color=[34, 139, 34],
-            line_width_min_pixels=2, point_radius_min_pixels=6, get_point_radius=300,
+            {"type": "Feature", "geometry": mapping(_anel(com, raio_km))},
+            stroked=True, filled=True, get_fill_color=[120, 120, 120, 18], get_line_color=[110, 110, 110],
+            line_width_min_pixels=2,
         ),
         pdk.Layer(
             "GeoJsonLayer",
-            {"type": "Feature", "geometry": mapping(_anel(com, raio_km))},
-            stroked=True, filled=False, get_line_color=[90, 90, 90], line_width_min_pixels=1,
+            {"type": "Feature", "geometry": mapping(com.geometria)},
+            stroked=True, filled=True, get_fill_color=[46, 139, 87, 70], get_line_color=[27, 94, 32],
+            line_width_min_pixels=3, point_radius_min_pixels=8, get_point_radius=400,
         ),
     ]
-    pontos = [
-        {"lat": f.lat, "lon": f.lon, "cor": COR_FAMILIA[f.familia], "rotulo": f"{f.satelite}, {f.quando.astimezone(FUSO):%d/%m %Hh%M}"}
+    if pontos:
+        camadas.append(pdk.Layer(
+            "ScatterplotLayer",
+            [{"lat": p.lat, "lon": p.lon, "raio": 700 + 250 * min(p.n_focos, 12),
+              "rotulo": f"Ponto de fogo: {p.n_focos} foco(s) de calor" + ("" if p.dentro else f", a {p.km:.0f} km")}
+             for p in pontos],
+            get_position="[lon, lat]", get_radius="raio", radius_min_pixels=10,
+            stroked=True, filled=True, get_fill_color=[230, 57, 70, 60], get_line_color=[200, 30, 45],
+            line_width_min_pixels=2, pickable=True,
+        ))
+    focos = [
+        {"lat": f.lat, "lon": f.lon, "cor": COR_FAMILIA[f.familia],
+         "rotulo": f"{f.satelite}, {f.quando.astimezone(FUSO):%d/%m %Hh%M}"}
         for f in lista
     ]
-    if pontos:
-        camadas.append(pdk.Layer("ScatterplotLayer", pontos, get_position="[lon, lat]", get_fill_color="cor",
-                                 get_radius=250, radius_min_pixels=4, pickable=True))
-    oeste, sul, leste, norte = geo.caixa_com_folga(com.geometria, raio_km)
-    zoom = 9 if max(leste - oeste, norte - sul) < 0.6 else 8 if max(leste - oeste, norte - sul) < 1.2 else 7
-    st.pydeck_chart(pdk.Deck(layers=camadas, initial_view_state=pdk.ViewState(latitude=centro.y, longitude=centro.x, zoom=zoom),
-                             tooltip={"text": "{rotulo}"}))
-    st.caption("Verde: a comunidade. Cinza: o raio do alerta. Pontos: vermelho VIIRS (375 m), laranja MODIS (1 km), roxo GOES (2 km).")
+    if focos:
+        camadas.append(pdk.Layer(
+            "ScatterplotLayer", focos, get_position="[lon, lat]", get_fill_color="cor", get_radius=180,
+            radius_min_pixels=4, stroked=True, get_line_color=[255, 255, 255], line_width_min_pixels=1, pickable=True,
+        ))
+    caixa = geo.caixa_com_folga(com.geometria, raio_km + 2)
+    st.pydeck_chart(pdk.Deck(
+        layers=camadas,
+        initial_view_state=pdk.ViewState(latitude=centro.y, longitude=centro.x, zoom=_zoom(*caixa)),
+        map_style="light",
+        tooltip={"text": "{rotulo}"},
+    ))
+    st.markdown(
+        ":green[■] comunidade  ·  :gray[◯] raio do alerta  ·  :red[◯] ponto de fogo  ·  "
+        "focos de calor: :red[●] VIIRS (375 m)  :orange[●] MODIS (1 km)  :violet[●] GOES (2 km)"
+    )
+    st.caption("Um ponto de fogo junta focos vizinhos, a até 1,5 km um do outro, que quase sempre são o mesmo fogo.")
 
 
 def _anel(com, raio_km):
@@ -159,7 +188,8 @@ def _mostrar(com, lista, agora, raio_km):
         st.caption(aviso_limite)
     inicio = agora - timedelta(hours=settings.janela_h)
     na_janela = [x for x in lista if inicio <= x.quando <= agora]
-    _mapa(com, [x for x, _d, _r in fatos.focos_no_raio(com, na_janela, raio_km + 15)], raio_km)
+    perto = [x for x, _d, _r in fatos.focos_no_raio(com, na_janela, raio_km + 15)]
+    _mapa(com, perto, fatos.pontos_de_fogo(com, na_janela, raio_km), raio_km)
     with st.expander("Os fatos que o aviso pode usar"):
         st.json(f.to_dict())
         if av.motivos_recusa:

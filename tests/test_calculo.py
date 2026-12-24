@@ -107,3 +107,25 @@ def test_poligono_com_buraco():
     # Foco no centro do buraco: fora do território, a 5 km da borda interna.
     f = fatos.calcular(com, [_foco(-3.0, -52.0)], agora=exemplo.AGORA)
     assert f.n_dentro == 0 and f.mais_perto.km_min == 5
+
+
+def test_fileira_de_pixels_vira_um_ponto_e_fogos_separados_dois():
+    fileira = [_foco(*geo.deslocar(-3.0, -52.0, 0.4 * i, 90)) for i in range(8)]  # 2,8 km de frente
+    longe = [_foco(*geo.deslocar(-3.0, -52.0, 8, 90))]
+    grupos = fatos.agrupar_pontos(fileira + longe)
+    assert sorted(len(g) for g in grupos) == [1, 8]
+
+
+def test_goes_vizinho_entra_no_ponto_com_tolerancia_maior():
+    a = _foco(-3.0, -52.0, fam="goes", sat="GOES-19", conf=None)
+    b = _foco(*geo.deslocar(-3.0, -52.0, 2.2, 0), fam="goes", sat="GOES-19", conf=None)
+    assert len(fatos.agrupar_pontos([a, b])) == 1
+
+
+def test_pontos_de_fogo_para_o_mapa():
+    com = Comunidade("x", "Aldeia Teste", "aldeia", Point(-52.0, -3.0))
+    fs = [_foco(*geo.deslocar(-3.0, -52.0, 4 + 0.4 * i, 0)) for i in range(3)] + [_foco(*geo.deslocar(-3.0, -52.0, 6, 180))]
+    pontos = fatos.pontos_de_fogo(com, fs, 10)
+    assert sorted(p.n_focos for p in pontos) == [1, 3]
+    norte = next(p for p in pontos if p.n_focos == 3)
+    assert norte.direcao == "norte" and round(norte.km) == 4 and round(norte.km_max) == 5

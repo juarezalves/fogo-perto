@@ -106,11 +106,11 @@ def _numeros(t: str) -> list[tuple[float, int, int, str]]:
 
 
 def _valores_permitidos(f: Fatos) -> dict[str, set[float]]:
-    contagens = {f.n_total, f.n_dentro} | {g.n for g in f.grupos}
-    soma_fora = sum(g.n for g in f.grupos)
-    contagens |= {soma_fora}
+    pontos = {f.n_total, f.n_dentro} | {g.n for g in f.grupos} | {sum(g.n for g in f.grupos)}
+    focos = {f.n_focos, f.n_focos_dentro} | {g.n_focos for g in f.grupos} | {sum(g.n_focos for g in f.grupos)}
     if len(f.grupos) > 3:
-        contagens.add(sum(g.n for g in f.grupos[3:]))
+        pontos.add(sum(g.n for g in f.grupos[3:]))
+        focos.add(sum(g.n_focos for g in f.grupos[3:]))
     kms = {f.raio_km} | {g.km_min for g in f.grupos} | {g.km_max for g in f.grupos}
     if any(g.menos_de_1km for g in f.grupos):
         kms.add(1)
@@ -122,9 +122,10 @@ def _valores_permitidos(f: Fatos) -> dict[str, set[float]]:
     if f.data:
         d, mes = f.data.split("/")
         data_txt = {float(d), float(mes)}
-    todos = {float(x) for x in contagens | kms} | horas_txt | data_txt | {float(f.janela_h)}
+    todos = {float(x) for x in pontos | focos | kms} | horas_txt | data_txt | {float(f.janela_h)}
     return {
-        "contagens": {float(x) for x in contagens},
+        "pontos": {float(x) for x in pontos},
+        "focos": {float(x) for x in focos},
         "kms": {float(x) for x in kms},
         "hora": horas_txt,
         "todos": todos,
@@ -177,9 +178,12 @@ def verificar(texto: str, f: Fatos) -> Resultado:
             motivos.append(motivo)
 
     for valor, _ini, _fim, depois in _numeros(t_limpo):
-        if re.match(r"\s*(?:focos?|pontos?|lugares?)\b", depois):
-            if valor not in permitidos["contagens"]:
+        if re.match(r"\s*focos?\b", depois):
+            if valor not in permitidos["focos"]:
                 motivos.append(f"contagem que não está nos fatos: {valor:g} focos")
+        elif re.match(r"\s*(?:pontos?|lugares?)\b", depois):
+            if valor not in permitidos["pontos"]:
+                motivos.append(f"contagem que não está nos fatos: {valor:g} pontos")
         elif re.match(r"\s*(?:km|quilometros?)\b", depois):
             if valor not in permitidos["kms"]:
                 motivos.append(f"distância que não está nos fatos: {valor:g} km")
@@ -280,12 +284,12 @@ def _faltando(t: str, f: Fatos, permitidos) -> list[str]:
     if f.n_dentro:
         if "dentro" not in t:
             faltas.append("não diz que há foco dentro do território")
-        if float(f.n_dentro) not in valores:
-            faltas.append("não diz quantos focos estão dentro")
+        if float(f.n_dentro) not in valores and float(f.n_focos_dentro) not in valores:
+            faltas.append("não diz quantos pontos de fogo estão dentro")
         return faltas
     g = f.mais_perto
-    if float(g.n) not in valores:
-        faltas.append("não diz quantos focos estão mais perto")
+    if float(g.n) not in valores and float(g.n_focos) not in valores:
+        faltas.append("não diz quantos pontos de fogo estão mais perto")
     if g.menos_de_1km:
         if "menos de" not in t:
             faltas.append("não diz que o foco está a menos de 1 km")

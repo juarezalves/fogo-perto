@@ -48,13 +48,14 @@ class Comunidade:
 
 @dataclass
 class Grupo:
-    """Focos fora do território que estão na mesma direção."""
+    """Pontos de fogo fora do território que estão na mesma direção."""
 
     direcao: str  # "norte", "nordeste", ...
     n: int
     km_min: int
     km_max: int
     menos_de_1km: bool = False
+    n_focos: int = 0  # focos de calor (pixels) somados nos pontos de fogo do grupo
 
 
 @dataclass
@@ -67,8 +68,10 @@ class Fatos:
     nivel: Nivel
     raio_km: int
     janela_h: int
-    n_total: int
-    n_dentro: int
+    n_total: int  # pontos de fogo a até o raio
+    n_dentro: int  # pontos de fogo dentro do território
+    n_focos: int = 0  # focos de calor (pixels) a até o raio
+    n_focos_dentro: int = 0
     direcoes_dentro: list[str] = field(default_factory=list)
     grupos: list[Grupo] = field(default_factory=list)
     hora: str | None = None  # "14h20", no fuso da comunidade

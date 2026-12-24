@@ -97,4 +97,4 @@ def test_sorteados_finais_so_escapam_contagens_que_existem_nos_fatos():
     # outra que também existe nos fatos (como o total) não é percebido.
     r = verificador_eval.avaliar_sorteados(60, 2026)
     assert r["bons_ok"] == r["bons_total"]
-    assert set(r["escapes"]) <= {"contagem trocada"}
+    assert set(r["escapes"]) <= {"contagem trocada", "contagem de pontos trocada"}

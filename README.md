@@ -7,7 +7,8 @@ comunidade da Amazônia: uma terra indígena, uma unidade de conservação, um q
 que a própria associação cadastrar.
 
 ```
-Fogo perto, Terra Indígena Rio das Garças: 3 focos de calor de 8 a 9 km do território, a leste.
+Atenção, Terra Indígena Rio das Garças: 1 ponto de fogo (3 focos de calor) de 8 a 9 km do
+território, a leste.
 O mais recente foi visto às 16h00 de 12/09.
 
 Foco de calor é o que o satélite vê do alto: pode ser roçado, queimada ou incêndio, e não é
@@ -52,23 +53,28 @@ comunidades (Funai, MMA, CSV) ────────────────�
    ou por vários satélites, conta uma vez. Dois focos são o mesmo lugar quando estão mais perto
    que o pixel do sensor mais grosseiro. Sem isso, um fogo que o GOES vê a cada 10 minutos viraria
    dezenas de "focos".
-3. **Distância e direção** ([`geo.py`](src/fogo_perto/geo.py)): até a borda do território (ou até o
+3. **Pontos de fogo** ([`fatos.py`](src/fogo_perto/fatos.py)): focos vizinhos, a até 1,5 km um do
+   outro (2,4 km para o GOES), viram um ponto de fogo. Um incêndio costuma aparecer em vários
+   pixels lado a lado do VIIRS, e "28 focos" pode ser só um punhado de fogos. O aviso conta
+   pontos de fogo e põe o número de focos entre parênteses, porque os boletins do INPE contam
+   focos.
+4. **Distância e direção** ([`geo.py`](src/fogo_perto/geo.py)): até a borda do território (ou até o
    ponto), num plano centrado no próprio foco. A direção é a do ponto da borda mais perto até o
    foco: "o fogo está a leste do território". Medir a partir do centro daria erro em terras
    indígenas que passam de 300 km de largura.
-4. **Fatos** ([`modelos.py`](src/fogo_perto/modelos.py)): nível (dentro, perto até 5 km, atenção
-   até o raio de 10 km, nenhum), grupos de focos por direção com a distância mínima e máxima,
+5. **Fatos** ([`modelos.py`](src/fogo_perto/modelos.py)): nível (dentro, perto até 5 km, atenção
+   até o raio de 10 km, nenhum), pontos de fogo agrupados por direção, com a distância mínima e máxima,
    hora do mais recente no fuso da comunidade, satélites e fontes.
-5. **Texto** ([`texto.py`](src/fogo_perto/texto.py), [`aviso.py`](src/fogo_perto/aviso.py)): o
+6. **Texto** ([`texto.py`](src/fogo_perto/texto.py), [`aviso.py`](src/fogo_perto/aviso.py)): o
    texto fixo é montado só com os fatos. Com modelo configurado, o Gemini recebe os fatos em JSON
    e o texto fixo e reescreve a primeira frase. Quando o satélite não viu nada, o modelo nem é
    chamado: é a frase em que um erro ("não há fogo") faria mais mal.
-6. **Verificador** ([`verificador.py`](src/fogo_perto/verificador.py)): o texto do modelo é
+7. **Verificador** ([`verificador.py`](src/fogo_perto/verificador.py)): o texto do modelo é
    recusado se tiver número, distância, direção, hora, data ou nome que não está nos fatos; se
    ligar uma distância à direção errada ("5 km ao norte" quando o grupo do norte está a 2 km);
    se disser que não há fogo, que está seguro ou que o incêndio está confirmado; se der ordem ou
    contato; ou se deixar de dizer quantos focos, a que distância e em que direção.
-7. **Partes fixas** ([`data/orientacao.yaml`](data/orientacao.yaml)): o aviso de que foco não é
+8. **Partes fixas** ([`data/orientacao.yaml`](data/orientacao.yaml)): o aviso de que foco não é
    incêndio confirmado, o "o que fazer" e a fonte dos dados. O "o que fazer" vem do folheto da
    campanha Amazônia sem Incêndios, do Ibama, e das recomendações do Ministério da Saúde para
    queimadas (2ª edição, 2026).
@@ -95,33 +101,34 @@ Tudo abaixo roda com `fogo-perto avaliar`, sem rede e sem chave.
 
 | Conferência | Resultado |
 |---|---|
-| 15 cenários fixos com a resposta escrita à mão (nível, contagem, direção, distância, dentro ou fora) | 53 de 53 conferências certas |
+| 16 cenários fixos com a resposta escrita à mão (nível, pontos de fogo, focos, direção, distância, dentro ou fora) | 62 de 62 conferências certas |
 | Distância do `geo.py` contra força bruta (haversine até pontos a cada 50 m da borda), 216 focos sorteados | erro máximo de 0,6 m |
 
 Os cenários cobrem os casos que costumam dar errado: o GOES vendo o mesmo fogo que o VIIRS, o
 GOES vendo o mesmo pixel seis vezes, VIIRS de confiança baixa, foco de ontem, foco a 11 km com
-raio de 10 km, foco colado na borda e território de 200 km de largura. Os testes cobrem
+raio de 10 km, foco colado na borda, território de 200 km de largura, uma fileira de pixels do
+mesmo fogo (um ponto) e dois fogos separados na mesma direção (dois pontos). Os testes cobrem
 também território com buraco e hora no fuso do Acre.
 
 ### O verificador
 
 Textos bons devem passar; textos errados devem ser recusados. Os errados vêm de duas fontes: 15
-escritos à mão e adulterações automáticas de cada texto bom (contagem, distância, direção e hora
-trocadas, contagem por extenso errada, frase que tranquiliza, que nega o fogo, que confirma
+escritos à mão e adulterações automáticas de cada texto bom (contagem de focos e de pontos, distância,
+direção e hora trocadas, contagem por extenso errada, frase que tranquiliza, que nega o fogo, que confirma
 incêndio, que dá ordem, lugar inventado, contato e distância apagada).
 
 | Conjunto | Textos bons aceitos | Textos errados recusados |
 |---|---|---|
-| 15 cenários fixos, com paráfrases escritas à mão (usados para ajustar as regras) | 25 de 26 | 302 de 302 |
-| 60 cenários sorteados (semente 2026, nunca vistos durante o ajuste) | 52 de 52 | **542 de 548 (98,9%)** |
+| 16 cenários fixos, com paráfrases escritas à mão (usados para ajustar as regras) | 26 de 27 | 310 de 310 |
+| 60 cenários sorteados (semente 2026, nunca vistos durante o ajuste) | 52 de 52 | **492 de 498 (98,8%)** |
 
 Os 6 erros que passaram nos sorteados são do mesmo tipo: uma contagem trocada por **outra
-contagem que também existe nos fatos**. Por exemplo, "3 focos dentro do território" quando 1 está
-dentro e 3 estão fora. O verificador liga cada distância à direção mais perto dela, mas ainda não
+contagem que também existe nos fatos**. Por exemplo, "3 pontos de fogo dentro do território"
+quando 1 está dentro e 3 estão fora. O verificador liga cada distância à direção mais perto dela, mas ainda não
 faz isso com as contagens. É o próximo ajuste.
 
 O texto bom recusado nos fixos é "o foco mais perto está a 2 km": certo, mas sem dizer quantos
-focos. Recusar é o lado seguro, porque o aviso cai no texto fixo, que diz.
+pontos de fogo. Recusar é o lado seguro, porque o aviso cai no texto fixo, que diz.
 
 Um cuidado: os cenários e os textos foram escritos por mim, junto com as regras. Os números
 mostram que as travas pegam os erros que eu soube imaginar, não todos os erros que um modelo pode
@@ -129,7 +136,7 @@ cometer.
 
 ### O texto do modelo (a medir)
 
-`fogo-perto avaliar --modelo` manda os 63 cenários com foco (11 fixos e 52 sorteados) ao modelo configurado e mede quantos
+`fogo-perto avaliar --modelo` manda os 64 cenários com foco (12 fixos e 52 sorteados) ao modelo configurado e mede quantos
 avisos redigidos passam no verificador, por que os outros são recusados e o tamanho médio. Como
 todo aviso recusado vira o texto fixo, isso mede quanto o modelo ajuda, não o risco de mandar
 texto errado.
@@ -177,7 +184,7 @@ python -m venv .venv && source .venv/bin/activate   # no Windows: .venv\Scripts\
 pip install -e ".[dev,demo,gemini]"
 cp .env.example .env    # chaves opcionais: GOOGLE_API_KEY e FIRMS_MAP_KEY
 
-fogo-perto exemplo --sem-modelo                      # avisos dos 15 cenários fictícios
+fogo-perto exemplo --sem-modelo                      # avisos dos 16 cenários fictícios
 fogo-perto avaliar                                   # cálculo e verificador
 fogo-perto baixar-comunidades --fonte funai --uf PA --saida tis_pa.geojson
 fogo-perto alertar --comunidades tis_pa.geojson --so-com-fogo   # focos de agora (INPE e, com chave, NASA)
@@ -191,7 +198,7 @@ A associação também pode cadastrar o próprio ponto num CSV com `nome,lat,lon
 
 `streamlit run streamlit_app.py`. Três modos:
 
-- **Exemplo:** os 15 cenários fictícios, com mapa e o aviso.
+- **Exemplo:** os 16 cenários fictícios, com mapa e o aviso.
 - **Agora (Pará):** escolha uma terra indígena da Funai e veja os focos das últimas 24 horas.
 - **Repetir uma data:** o aviso que o fogo-perto teria mandado num dia passado, como 12/09/2024,
   no auge da seca. Aparece só com a chave do FIRMS, porque usa o arquivo histórico da NASA. Serve

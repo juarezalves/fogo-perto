@@ -94,13 +94,13 @@ def cenarios() -> list[Cenario]:
     t = _territorio
     add("c01", "Nenhum foco por perto", t("t1", "Terra Indígena Igarapé Azul", -3.2, -52.1),
         [FocoRel(40, 90)], nivel="nenhum", n_total=0)
-    add("c02", "Três focos a leste, a 8 km", t("t2", "Terra Indígena Rio das Garças", -3.6, -51.8),
-        [FocoRel(8, 90), FocoRel(8.3, 92), FocoRel(8.6, 88)], nivel="atencao", n_total=3, direcao="leste", km=8)
+    add("c02", "Três focos vizinhos a leste, a 8 km: um ponto de fogo", t("t2", "Terra Indígena Rio das Garças", -3.6, -51.8),
+        [FocoRel(8, 90), FocoRel(8.3, 92), FocoRel(8.6, 88)], nivel="atencao", n_total=1, n_focos=3, direcao="leste", km=8)
     add("c03", "Um foco perto, ao sul, a 3 km", t("t3", "Terra Indígena Serra do Jabuti", -4.0, -52.5),
         [FocoRel(3, 180)], nivel="perto", n_total=1, direcao="sul", km=3)
     add("c04", "Dois focos dentro do território, na parte norte", t("t4", "Terra Indígena Lago Verde", -2.9, -53.0),
         [FocoRel(6, 0, do_centro=True), FocoRel(6.4, 5, do_centro=True), FocoRel(4, 90)],
-        nivel="dentro", n_total=3, n_dentro=2, direcao_dentro="norte")
+        nivel="dentro", n_total=2, n_dentro=1, n_focos=3, direcao_dentro="norte")
     add("c05", "Foco colado na borda, a menos de 1 km", t("t5", "Terra Indígena Cachoeira Alta", -3.9, -51.3),
         [FocoRel(0.4, 270)], nivel="perto", n_total=1, direcao="oeste", menos_de_1km=True)
     add("c06", "Aldeia (ponto) com foco a 6 km a nordeste", _aldeia("a1", "Aldeia Pedra Branca", -3.4, -52.9),
@@ -119,7 +119,7 @@ def cenarios() -> list[Cenario]:
         [FocoRel(11, 270)], nivel="nenhum", n_total=0)
     add("c12", "Focos em quatro direções", t("t11", "Terra Indígena Quatro Bocas", -3.5, -53.3),
         [FocoRel(2, 0), FocoRel(5, 90), FocoRel(7, 180), FocoRel(9, 270), FocoRel(9.4, 268)],
-        nivel="perto", n_total=5, direcao="norte", km=2, grupos=4)
+        nivel="perto", n_total=4, n_focos=5, direcao="norte", km=2, grupos=4)
     grande = Comunidade("t12", "Terra Indígena Rio Largo", "terra indígena", retangulo(-4.5, -53.0, 200, 30), fonte="exemplo fictício")
     out.append(Cenario(
         "c13", "Território de 200 km: a distância é até a borda, não até o centro", grande,
@@ -132,9 +132,12 @@ def cenarios() -> list[Cenario]:
         [Foco(lat_b, lon_b, AGORA - timedelta(hours=3), "N", "viirs", "exemplo", "alta")],
         {"nivel": "atencao", "n_total": 1, "direcao": "leste", "km": 6},
     ))
-    add("c15", "Vários pontos de VIIRS do mesmo fogo, a sudeste, perto do canto", t("t13", "Terra Indígena Cipó Seco", -3.0, -51.9),
+    add("c15", "Quatro pixels do VIIRS do mesmo fogo, a sudeste: um ponto de fogo", t("t13", "Terra Indígena Cipó Seco", -3.0, -51.9),
         [FocoRel(6, 135), FocoRel(6.5, 135), FocoRel(7, 136), FocoRel(7.4, 134)],
-        nivel="perto", n_total=4, direcao="sudeste", km=2)
+        nivel="perto", n_total=1, n_focos=4, direcao="sudeste", km=2)
+    add("c16", "Dois fogos separados a leste: dois pontos de fogo", t("t14", "Terra Indígena Dois Rios", -3.8, -52.7),
+        [FocoRel(5, 75), FocoRel(5.3, 76), FocoRel(5, 105)],
+        nivel="perto", n_total=2, n_focos=3, direcao="leste", km=4)
     return out
 
 

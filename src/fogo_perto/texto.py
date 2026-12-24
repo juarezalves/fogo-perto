@@ -8,12 +8,19 @@ from .modelos import Fatos, Grupo
 MAX_GRUPOS_NO_TEXTO = 3
 
 
-def _focos(n: int) -> str:
-    return f"{n} foco de calor" if n == 1 else f"{n} focos de calor"
+def _pontos(n: int) -> str:
+    return f"{n} ponto de fogo" if n == 1 else f"{n} pontos de fogo"
 
 
 def _curto(n: int) -> str:
-    return f"{n} foco" if n == 1 else f"{n} focos"
+    return f"{n} ponto" if n == 1 else f"{n} pontos"
+
+
+def _pixels(n_pontos: int, n_focos: int) -> str:
+    """"(12 focos de calor)", só quando há mais focos que pontos."""
+    if n_focos <= n_pontos:
+        return ""
+    return f" ({n_focos} focos de calor)"
 
 
 def _distancia(g: Grupo) -> str:
@@ -44,7 +51,12 @@ def _visto(f: Fatos) -> str:
 
 
 def nucleo(f: Fatos) -> str:
-    """A parte do aviso que o modelo pode reescrever: o que o satélite viu, e onde."""
+    """A parte do aviso que o modelo pode reescrever: o que o satélite viu, e onde.
+
+    A unidade é o ponto de fogo (focos vizinhos juntos), porque "28 focos" costuma ser poucos
+    incêndios vistos em vários pixels. O número de focos aparece entre parênteses na primeira
+    frase, para quem conhece os boletins do INPE, que contam focos.
+    """
     if f.nivel == "nenhum":
         return (
             f"{f.comunidade}: o satélite não viu foco de calor a até {f.raio_km} km "
@@ -53,7 +65,10 @@ def nucleo(f: Fatos) -> str:
 
     partes: list[str] = []
     if f.n_dentro:
-        partes.append(f"{f.comunidade}: {_focos(f.n_dentro)} dentro do território{_parte(f.direcoes_dentro)}.")
+        partes.append(
+            f"{f.comunidade}: {_pontos(f.n_dentro)}{_pixels(f.n_dentro, f.n_focos_dentro)} dentro do território"
+            f"{_parte(f.direcoes_dentro)}."
+        )
         fora = f.grupos[:MAX_GRUPOS_NO_TEXTO]
         for g in fora:
             partes.append(f"Mais {_curto(g.n)} {_distancia(g)} {_referencia(f)}, {DIRECAO_FRASE[g.direcao]}.")
@@ -61,7 +76,7 @@ def nucleo(f: Fatos) -> str:
         g0 = f.grupos[0]
         abertura = "Fogo perto" if f.nivel == "perto" else "Atenção"
         partes.append(
-            f"{abertura}, {f.comunidade}: {_focos(g0.n)} {_distancia(g0)} {_referencia(f)}, "
+            f"{abertura}, {f.comunidade}: {_pontos(g0.n)}{_pixels(g0.n, g0.n_focos)} {_distancia(g0)} {_referencia(f)}, "
             f"{DIRECAO_FRASE[g0.direcao]}."
         )
         for g in f.grupos[1:MAX_GRUPOS_NO_TEXTO]:
