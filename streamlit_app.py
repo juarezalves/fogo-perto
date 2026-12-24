@@ -107,13 +107,13 @@ def _mapa(com, lista, pontos, raio_km):
         pdk.Layer(
             "GeoJsonLayer",
             {"type": "Feature", "geometry": mapping(_anel(com, raio_km))},
-            stroked=True, filled=True, get_fill_color=[120, 120, 120, 18], get_line_color=[110, 110, 110],
+            stroked=True, filled=True, get_fill_color=[66, 133, 244, 22], get_line_color=[66, 133, 244],
             line_width_min_pixels=2,
         ),
         pdk.Layer(
             "GeoJsonLayer",
             {"type": "Feature", "geometry": mapping(com.geometria)},
-            stroked=True, filled=True, get_fill_color=[46, 139, 87, 70], get_line_color=[27, 94, 32],
+            stroked=True, filled=True, get_fill_color=[52, 168, 83, 60], get_line_color=[24, 128, 56],
             line_width_min_pixels=3, point_radius_min_pixels=8, get_point_radius=400,
         ),
     ]
@@ -124,7 +124,7 @@ def _mapa(com, lista, pontos, raio_km):
               "rotulo": f"Ponto de fogo: {p.n_focos} foco(s) de calor" + ("" if p.dentro else f", a {p.km:.0f} km")}
              for p in pontos],
             get_position="[lon, lat]", get_radius="raio", radius_min_pixels=10,
-            stroked=True, filled=True, get_fill_color=[230, 57, 70, 60], get_line_color=[200, 30, 45],
+            stroked=True, filled=True, get_fill_color=[234, 67, 53, 90], get_line_color=[197, 34, 31],
             line_width_min_pixels=2, pickable=True,
         ))
     focos = [
@@ -141,11 +141,14 @@ def _mapa(com, lista, pontos, raio_km):
     st.pydeck_chart(pdk.Deck(
         layers=camadas,
         initial_view_state=pdk.ViewState(latitude=centro.y, longitude=centro.x, zoom=_zoom(*caixa)),
-        map_style="light",
+        # Estilo "Voyager" da Carto: ruas, rios em azul e áreas verdes, parecido com o Google Maps,
+        # sem chave nem conta. O Google Maps de verdade exige chave de API e os termos do Google.
+        map_provider="carto",
+        map_style="road",
         tooltip={"text": "{rotulo}"},
     ))
     st.markdown(
-        ":green[■] comunidade  ·  :gray[◯] raio do alerta  ·  :red[◯] ponto de fogo  ·  "
+        ":green[■] comunidade  ·  :blue[◯] raio do alerta  ·  :red[◯] ponto de fogo  ·  "
         "focos de calor: :red[●] VIIRS (375 m)  :orange[●] MODIS (1 km)  :violet[●] GOES (2 km)"
     )
     st.caption("Um ponto de fogo junta focos vizinhos, a até 1,5 km um do outro, que quase sempre são o mesmo fogo.")
