@@ -173,3 +173,12 @@ def test_todos_colados_na_borda_continua_menos_de_1_km():
 def test_1_3_km_nao_vira_menos_de_1_km():
     f = _colados_e_longe(0.4, 1.3)
     assert "de menos de 1 km a 2 km" in texto.nucleo(f) and verificar(texto.nucleo(f), f).ok
+
+
+def test_nome_com_hifen():
+    f = F("c03")
+    f.comunidade = "Terra Indígena Munduruku-Taquara"
+    assert verificar(texto.nucleo(f), f).ok
+    assert verificar("Munduruku-Taquara: 1 ponto de fogo a 3 km do território, ao sul.", f).ok
+    assert not verificar("Munduruku-Altamira: 1 ponto de fogo a 3 km do território, ao sul.", f).ok
+    assert not verificar(texto.nucleo(f) + " O ponto fica perto de Bragança-Marituba.", f).ok

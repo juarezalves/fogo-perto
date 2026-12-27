@@ -236,7 +236,8 @@ def verificar(texto: str, f: Fatos) -> Resultado:
         inicio_frase = re.search(r"(?:^|[.!?:\n]\s*)$", texto.strip()[: m.start()])
         if inicio_frase:
             continue
-        if palavra not in permitidos_nomes:
+        # "Munduruku-Taquara": cada parte do nome composto precisa estar nos fatos.
+        if any(p not in permitidos_nomes for p in palavra.split("-") if p):
             motivos.append(f"nome que não está nos fatos: {m.group(1)}")
 
     conhecidas = VOCABULARIO | permitidos_nomes | set(UNIDADES) | set(DIRECOES)
