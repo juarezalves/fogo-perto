@@ -194,6 +194,10 @@ def _mostrar(com, lista, agora, raio_km, completa=True):
     st.text_area("Aviso pronto para mandar", av.texto, height=260)
     if av.fonte_nucleo == "modelo":
         st.caption("A primeira frase foi redigida pelo modelo e conferida número por número com os fatos. O resto é texto fixo.")
+    elif av.copia:
+        st.caption("O modelo devolveu o texto fixo sem mudar nada.")
+    elif av.erro_modelo:
+        st.caption("O modelo não respondeu, então o aviso saiu com o texto fixo.")
     elif av.motivos_recusa:
         st.caption("O modelo escreveu um texto que não bateu com os fatos, então o aviso saiu com o texto fixo.")
     elif aviso_limite:

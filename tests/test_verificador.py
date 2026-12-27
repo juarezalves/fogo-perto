@@ -55,7 +55,7 @@ def test_texto_errado_recusado(cid, texto_ruim, motivo):
         ("c03", "Serra do Jabuti: um foco de calor a 3 km ao sul do território."),
         ("c05", "Cachoeira Alta: 1 foco de calor a menos de 1 km do território, a oeste. Não é incêndio confirmado."),
         ("c11", "Terra Indígena Estrela do Sul: o satélite não viu foco de calor a até 10 km do território nas últimas 24 horas."),
-        ("c12", "Quatro Bocas: 1 foco de calor a 2 km ao norte do território, mais 1 foco a 5 km a leste."),
+        ("c12", "Quatro Bocas: 1 foco de calor a 2 km ao norte do território, 1 foco a 5 km a leste, 1 foco a 7 km ao sul e mais 1 ponto em outra direção."),
     ],
 )
 def test_parafrases_boas_passam(cid, bom):
@@ -182,3 +182,19 @@ def test_nome_com_hifen():
     assert verificar("Munduruku-Taquara: 1 ponto de fogo a 3 km do território, ao sul.", f).ok
     assert not verificar("Munduruku-Altamira: 1 ponto de fogo a 3 km do território, ao sul.", f).ok
     assert not verificar(texto.nucleo(f) + " O ponto fica perto de Bragança-Marituba.", f).ok
+
+
+def test_nao_pode_omitir_grupo_de_focos():
+    f = F("c12")
+    base = texto.nucleo(f)
+    for frase in (" Mais 1 ponto a 5 km, a leste.", " Mais 1 ponto a 7 km, ao sul.", " E 1 ponto em outras direções, a até 10 km."):
+        assert frase in base
+        r = verificar(base.replace(frase, ""), f)
+        assert any(m.startswith("omite") for m in r.motivos)
+
+
+def test_nao_pode_omitir_grupo_quando_ha_fogo_dentro():
+    # Caso real da demo: o modelo contou os de dentro e o grupo mais perto, e cortou o resto.
+    f = F("c04")
+    assert not verificar("Lago Verde: 1 ponto de fogo dentro do território, na parte norte.", f).ok
+    assert not verificar("Lago Verde: 1 ponto de fogo dentro do território. Mais 1 ponto a 4 km, a leste.", f).ok

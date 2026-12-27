@@ -76,3 +76,25 @@ def test_rodape_com_fontes_reais():
     f.fontes = ["inpe", "nasa"]
     f.satelites = ["GOES-19", "NOAA-20"]
     assert "Dados: NASA FIRMS e INPE (GOES-19, NOAA-20)." in aviso.montar(f).texto
+
+
+def test_exemplo_das_instrucoes_passa_no_verificador():
+    import re
+
+    from fogo_perto import texto
+    from fogo_perto.modelos import Fatos, Grupo
+    from fogo_perto.verificador import verificar
+
+    f = Fatos("Aldeia Exemplo", "aldeia", True, "perto", 10, 24, 3, 0, 3,
+              grupos=[Grupo("sul", 1, 3, 3, n_focos=1), Grupo("leste", 2, 4, 6, n_focos=2)], hora="15h10", data="02/08")
+    assert texto.nucleo(f) in aviso.PROMPT_SISTEMA
+    exemplo_resposta = json.loads(re.search(r'\{"aviso": "Atenção.*?"\}', aviso.PROMPT_SISTEMA)[0])["aviso"]
+    r = verificar(exemplo_resposta, f)
+    assert r.ok, r.motivos
+
+
+def test_copia_do_texto_fixo_nao_conta_como_texto_do_modelo():
+    from fogo_perto import texto
+
+    a = aviso.montar(F("c12"), FakeLLM(json.dumps({"aviso": texto.nucleo(F("c12"))})))
+    assert a.copia and a.fonte_nucleo == "fixo" and not a.motivos_recusa

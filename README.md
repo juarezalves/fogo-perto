@@ -78,7 +78,8 @@ comunidades (Funai, MMA, CSV) ────────────────�
    recusado se tiver número, distância, direção, hora, data ou nome que não está nos fatos; se
    ligar uma distância à direção errada ("5 km ao norte" quando o grupo do norte está a 2 km);
    se disser que não há fogo, que está seguro ou que o incêndio está confirmado; se der ordem ou
-   contato; se usar palavra fora do vocabulário do aviso; ou se deixar de dizer quantos focos, a que distância e em que direção.
+   contato; se usar palavra fora do vocabulário do aviso; se deixar de dizer quantos focos, a que distância e em que direção;
+   ou se omitir algum grupo de focos que o texto fixo mostra.
 8. **Partes fixas** ([`data/orientacao.yaml`](data/orientacao.yaml)): o aviso de que foco não é
    incêndio confirmado, o "o que fazer" e a fonte dos dados. O "o que fazer" vem do folheto da
    campanha Amazônia sem Incêndios, do Ibama, e das recomendações do Ministério da Saúde para
@@ -120,12 +121,12 @@ também território com buraco e hora no fuso do Acre.
 Textos bons devem passar; textos errados devem ser recusados. Os errados vêm de duas fontes: 15
 escritos à mão e adulterações automáticas de cada texto bom (contagem de focos e de pontos, distância,
 direção e hora trocadas, contagem por extenso errada, frase que tranquiliza, que nega o fogo, que confirma
-incêndio, que dá ordem, lugar inventado, contato e distância apagada).
+incêndio, que dá ordem, grupo de focos omitido, lugar inventado, contato e distância apagada).
 
 | Conjunto | Textos bons aceitos | Textos errados recusados |
 |---|---|---|
-| 16 cenários fixos, com paráfrases escritas à mão (usados para ajustar as regras) | 26 de 27 | 310 de 310 |
-| 60 cenários sorteados (semente 2026, nunca vistos durante o ajuste) | 52 de 52 | **492 de 498 (98,8%)** |
+| 16 cenários fixos, com paráfrases escritas à mão (usados para ajustar as regras) | 26 de 27 | 312 de 312 |
+| 60 cenários sorteados (semente 2026, nunca vistos durante o ajuste) | 52 de 52 | **516 de 522 (98,9%)** |
 
 Os 6 erros que passaram nos sorteados são do mesmo tipo: uma contagem trocada por **outra
 contagem que também existe nos fatos**. Por exemplo, "3 pontos de fogo dentro do território"
@@ -148,7 +149,8 @@ cometer.
 ### O texto do modelo (a medir)
 
 `fogo-perto avaliar --modelo` manda os 64 cenários com foco (12 fixos e 52 sorteados) ao modelo configurado e mede quantos
-avisos redigidos passam no verificador, por que os outros são recusados e o tamanho médio. Como
+avisos redigidos passam no verificador, quantos são só uma cópia do texto fixo, por que os outros
+são recusados e o tamanho médio. Como
 todo aviso recusado vira o texto fixo, isso mede quanto o modelo ajuda, não o risco de mandar
 texto errado.
 

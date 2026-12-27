@@ -24,9 +24,9 @@ class MentirosoLLM:
         return R()
 
 
-def test_eco_aprova_tudo():
+def test_eco_conta_como_copia_e_nao_como_aprovado():
     r = modelo_eval.avaliar(EcoLLM(), 60, pausa_s=0)
-    assert r["avisos"] == 64 and r["aprovados"] == 64 and r["taxa_aprovacao"] == 1.0
+    assert r["avisos"] == 64 and r["copias_do_texto_fixo"] == 64 and r["aprovados"] == 0
 
 
 def test_mentiroso_recusado_sempre():

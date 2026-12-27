@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from .geo import DIRECAO_FRASE
 from .modelos import Fatos, Grupo
-
-MAX_GRUPOS_NO_TEXTO = 3
+from .verificador import MAX_GRUPOS as MAX_GRUPOS_NO_TEXTO
 
 
 def _pontos(n: int) -> str:

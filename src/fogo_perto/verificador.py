@@ -11,7 +11,9 @@ O texto só passa se tudo o que ele afirma estiver nos fatos:
 5. não há frase proibida: "sem fogo", "está seguro", "incêndio confirmado", ordens ("ligue",
    "saia") ou contatos, que ficam no texto fixo;
 6. o essencial está lá: quantos focos estão mais perto, a que distância e em que direção (ou
-   quantos estão dentro do território).
+   quantos estão dentro do território);
+7. nenhum grupo de focos que o texto fixo mostra ficou de fora: quem mora a oeste precisa saber do
+   fogo a oeste, mesmo que haja outro mais perto.
 
 Se qualquer regra falha, o aviso usa o texto fixo. A lista de motivos fica no resultado.
 """
@@ -25,7 +27,8 @@ from dataclasses import dataclass, field
 from .geo import DIRECOES
 from .modelos import Fatos, Grupo
 
-MAX_CARACTERES = 420
+MAX_CARACTERES = 600
+MAX_GRUPOS = 3  # grupos que o texto fixo descreve um a um; o resto entra como "outras direções"
 
 UNIDADES = {
     "zero": 0, "um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4, "cinco": 5,
@@ -249,6 +252,7 @@ def verificar(texto: str, f: Fatos) -> Resultado:
     motivos += _distancias_com_direcao(t_limpo, f)
     motivos += _menos_de(t_limpo, f)
     motivos += _faltando(t_limpo, f, permitidos)
+    motivos += _omitidos(t_limpo, f)
     return Resultado(not motivos, list(dict.fromkeys(motivos)))
 
 
@@ -309,6 +313,23 @@ def _distancias_com_direcao(t: str, f: Fatos) -> list[str]:
     de 5 km é o do leste: os números existem nos fatos, mas estão ligados às direções erradas."""
     grupos = {g.direcao: g for g in f.grupos}
     return [f"distância ligada à direção errada: {v} km" for v, d in _ligacoes(t, f) if not _cabe(grupos[d], v)]
+
+
+def _omitidos(t: str, f: Fatos) -> list[str]:
+    """Grupos (e partes do território) que o texto fixo mostra e o texto do modelo não."""
+    ligadas = _ligacoes(t, f)
+
+    def citado(g: Grupo) -> bool:
+        return any(d == g.direcao and _cabe(g, v) for v, d in ligadas)
+
+    motivos = [f"omite os pontos de fogo a {g.direcao}" for g in f.grupos[:MAX_GRUPOS] if not citado(g)]
+    resto = f.grupos[MAX_GRUPOS:]
+    if resto and not re.search(r"\boutras? direc", t) and not all(citado(g) for g in resto):
+        motivos.append("omite os pontos de fogo em outras direções")
+    motivos += [
+        f"omite a parte {d} do território" for d in f.direcoes_dentro if d != "centro" and not re.search(rf"\b{d}\b", t)
+    ]
+    return motivos
 
 
 def _menos_de(t: str, f: Fatos) -> list[str]:

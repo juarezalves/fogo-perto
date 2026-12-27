@@ -15,7 +15,7 @@ from .. import aviso, exemplo, fatos
 
 def avaliar(llm, n_sorteados: int = 60, pausa_s: float = 5.0, progresso=None, semente: int = 2026) -> dict:
     casos = [c for c in exemplo.cenarios() + exemplo.cenarios_aleatorios(n_sorteados, semente)]
-    total = aprovados = falhas = 0
+    total = aprovados = falhas = copias = 0
     motivos: Counter = Counter()
     exemplos_recusa: list[str] = []
     tamanhos = []
@@ -27,6 +27,8 @@ def avaliar(llm, n_sorteados: int = 60, pausa_s: float = 5.0, progresso=None, se
         a = aviso.montar(f, llm)
         if a.erro_modelo:
             falhas += 1
+        elif a.copia:
+            copias += 1
         elif a.fonte_nucleo == "modelo":
             aprovados += 1
             tamanhos.append(len(a.nucleo))
@@ -44,6 +46,7 @@ def avaliar(llm, n_sorteados: int = 60, pausa_s: float = 5.0, progresso=None, se
         "avisos": total,
         "falhas_do_modelo": falhas,
         "aprovados": aprovados,
+        "copias_do_texto_fixo": copias,
         "taxa_aprovacao": round(aprovados / respondidos, 3) if respondidos else None,
         "motivos_recusa": dict(motivos.most_common()),
         "exemplos_recusa": exemplos_recusa,

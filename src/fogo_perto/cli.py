@@ -176,7 +176,7 @@ def cmd_avaliar(a) -> int:
             return 1
         r = modelo_eval.avaliar(llm, a.sorteados, semente=a.semente, pausa_s=a.pausa, progresso=lambda cid, f: print(f"  {cid}: {f}", file=sys.stderr))
         print(f"\nModelo ({s.llm_model}): {r['aprovados']} de {r['avisos'] - r['falhas_do_modelo']} avisos aprovados pelo verificador "
-              f"({r['taxa_aprovacao']}), {r['falhas_do_modelo']} falhas do modelo, tamanho médio {r['tamanho_medio']} caracteres")
+              f"({r['taxa_aprovacao']}), {r['copias_do_texto_fixo']} iguais ao texto fixo, {r['falhas_do_modelo']} falhas do modelo, tamanho médio {r['tamanho_medio']} caracteres")
         for m, n in r["motivos_recusa"].items():
             print(f"    recusa: {m}: {n}")
         for x in r["exemplos_recusa"]:

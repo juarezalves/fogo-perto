@@ -21,14 +21,24 @@ log = logging.getLogger(__name__)
 PROMPT_SISTEMA = """Você escreve avisos curtos de fogo para comunidades da Amazônia, em português \
 simples, para ler no WhatsApp ou em voz alta no rádio.
 
-Você recebe FATOS em JSON e um TEXTO BASE. Reescreva o TEXTO BASE de forma clara e calma.
+Você recebe FATOS em JSON e um TEXTO BASE, que é correto mas telegráfico. Reescreva o TEXTO BASE em \
+frases completas, com verbo, como quem dá um recado claro e calmo.
 Regras:
-- Use só os números, distâncias, direções, horários e nomes que estão nos FATOS. Não calcule nada.
-- Escreva os números em algarismos, como no TEXTO BASE.
+- Conte tudo o que está no TEXTO BASE: todos os grupos de pontos de fogo, cada um com a quantidade, a \
+distância e a direção, e a hora do mais recente. Não corte nenhum, mesmo que o aviso fique mais longo.
+- Use só os números, distâncias, direções, horários e nomes que estão nos FATOS. Não calcule nem some nada.
+- Escreva os números em algarismos, e cada distância na mesma frase que a sua direção.
 - Não diga que não há fogo, que está tudo seguro, nem que o incêndio está confirmado.
+- Não comente a gravidade, a causa nem o avanço do fogo. Não cumprimente.
 - Não dê ordens nem telefones: a orientação vem depois, num texto fixo.
-- Use as palavras do TEXTO BASE. Não comente a gravidade, a causa nem o avanço do fogo.
-- No máximo 3 frases curtas e 350 caracteres.
+- No máximo 500 caracteres.
+
+Exemplo de TEXTO BASE: Fogo perto, Aldeia Exemplo: 1 ponto de fogo a 3 km da comunidade, ao sul. Mais 2 \
+pontos de 4 a 6 km, a leste. O mais recente foi visto às 15h10 de 02/08.
+Exemplo de resposta: {"aviso": "Atenção, Aldeia Exemplo: o satélite viu 1 ponto de fogo perto da \
+comunidade, a 3 km, ao sul. A leste, apareceram mais 2 pontos, de 4 a 6 km. O fogo mais recente foi visto \
+às 15h10 de 02/08."}
+
 - Responda só com JSON: {"aviso": "..."}"""
 
 
@@ -40,6 +50,7 @@ class Aviso:
     fatos: Fatos
     motivos_recusa: list[str] = field(default_factory=list)
     erro_modelo: str | None = None
+    copia: bool = False  # o modelo devolveu o texto fixo sem mudar nada
 
 
 @lru_cache
@@ -108,12 +119,15 @@ def montar(f: Fatos, llm=None, caminho_orientacao: str | Path | None = None) -> 
 
         caminho_orientacao = get_settings().orientacao_file
     base = texto.nucleo(f)
-    nucleo, fonte, motivos, erro = base, "fixo", [], None
+    nucleo, fonte, motivos, erro, copia = base, "fixo", [], None, False
     if llm is not None and f.nivel not in ("nenhum", "sem_dados"):
         try:
             redigido = redigir_com_modelo(llm, f, base)
             r = verificar(redigido, f)
-            if r.ok:
+            copia = " ".join(redigido.split()) == base
+            if copia:
+                pass  # nada foi reescrito: continua contando como texto fixo
+            elif r.ok:
                 nucleo, fonte = redigido, "modelo"
             else:
                 motivos = r.motivos
@@ -125,4 +139,4 @@ def montar(f: Fatos, llm=None, caminho_orientacao: str | Path | None = None) -> 
     rodape = _rodape(f)
     if rodape:
         partes.append(rodape)
-    return Aviso("\n\n".join(partes), nucleo, fonte, f, motivos, erro)
+    return Aviso("\n\n".join(partes), nucleo, fonte, f, motivos, erro, copia)
