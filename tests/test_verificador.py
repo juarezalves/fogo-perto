@@ -1,8 +1,11 @@
+from datetime import timedelta
+
 import pytest
 
-from fogo_perto import exemplo, fatos, texto
+from fogo_perto import exemplo, fatos, geo, texto
 from fogo_perto.avaliacao import verificador_eval
 from fogo_perto.config import PROJECT_ROOT
+from fogo_perto.modelos import Foco
 from fogo_perto.verificador import verificar
 
 CENARIOS = {c.id: c for c in exemplo.cenarios()}
@@ -138,3 +141,35 @@ def test_fonte_so_se_estiver_nos_fatos():
 def test_sinonimos_neutros_passam(cid, bom):
     r = verificar(bom, F(cid))
     assert r.ok, r.motivos
+
+
+def _colados_e_longe(*kms):
+    """Pontos de fogo separados, todos a leste de um território de 20 km, às distâncias dadas."""
+    com = CENARIOS["c02"].comunidade
+    centro = com.geometria.centroid
+    focos = [
+        Foco(*geo.deslocar(centro.y + 0.03 * i, centro.x, 10 + km, 90), exemplo.AGORA - timedelta(hours=2), "N20", "viirs", "exemplo", "nominal")
+        for i, km in enumerate(kms)
+    ]
+    return fatos.calcular(com, focos, agora=exemplo.AGORA)
+
+
+def test_grupo_que_comeca_colado_na_borda_diz_ate_onde_vai():
+    f = _colados_e_longe(0.4, 8.8)
+    assert f.n_total == 2
+    t = texto.nucleo(f)
+    assert "2 pontos de fogo de menos de 1 km a 9 km do território, a leste" in t
+    assert verificar(t, f).ok
+    assert not verificar("Rio das Garças: 2 pontos de fogo a menos de 1 km do território, a leste.", f).ok
+    assert not verificar(t.replace("menos de 1 km", "menos de 4 km"), f).ok
+    assert not verificar(t.replace("9 km", "6 km"), f).ok
+
+
+def test_todos_colados_na_borda_continua_menos_de_1_km():
+    f = _colados_e_longe(0.4, 0.7)
+    assert f.n_total == 2 and "2 pontos de fogo a menos de 1 km do território" in texto.nucleo(f)
+
+
+def test_1_3_km_nao_vira_menos_de_1_km():
+    f = _colados_e_longe(0.4, 1.3)
+    assert "de menos de 1 km a 2 km" in texto.nucleo(f) and verificar(texto.nucleo(f), f).ok

@@ -24,6 +24,8 @@ def _pixels(n_pontos: int, n_focos: int) -> str:
 
 
 def _distancia(g: Grupo) -> str:
+    if g.menos_de_1km and g.n > 1 and g.km_max > 1:
+        return f"de menos de 1 km a {g.km_max} km"
     if g.menos_de_1km:
         return "a menos de 1 km"
     if g.n > 1 and g.km_max != g.km_min:

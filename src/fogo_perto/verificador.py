@@ -246,6 +246,7 @@ def verificar(texto: str, f: Fatos) -> Resultado:
         motivos.append("diz que há foco dentro, e não há")
 
     motivos += _distancias_com_direcao(t_limpo, f)
+    motivos += _menos_de(t_limpo, f)
     motivos += _faltando(t_limpo, f, permitidos)
     return Resultado(not motivos, list(dict.fromkeys(motivos)))
 
@@ -307,6 +308,20 @@ def _distancias_com_direcao(t: str, f: Fatos) -> list[str]:
     de 5 km é o do leste: os números existem nos fatos, mas estão ligados às direções erradas."""
     grupos = {g.direcao: g for g in f.grupos}
     return [f"distância ligada à direção errada: {v} km" for v, d in _ligacoes(t, f) if not _cabe(grupos[d], v)]
+
+
+def _menos_de(t: str, f: Fatos) -> list[str]:
+    """ "Menos de" só vale para 1 km, e não pode esconder que o grupo vai mais longe: "7 pontos a
+    menos de 1 km, a nordeste" é falso se um deles está a 9 km."""
+    motivos = [
+        f"distância que não está nos fatos: menos de {v} km"
+        for v in re.findall(r"\bmenos de (\d+)" + KM, t)
+        if v != "1" or not any(g.menos_de_1km for g in f.grupos)
+    ]
+    for g in f.grupos:
+        if g.menos_de_1km and g.n > 1 and g.km_max > 1 and re.search(rf"\b{g.direcao}\b", t) and g.km_max not in _valores_km(t):
+            motivos.append(f"não diz até onde vão os pontos de fogo a {g.direcao}")
+    return motivos
 
 
 def _faltando(t: str, f: Fatos, permitidos) -> list[str]:

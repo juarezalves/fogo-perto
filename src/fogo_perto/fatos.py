@@ -227,7 +227,10 @@ def calcular(
     grupos = []
     for rumo, ps in por_direcao.items():
         km_min, menos = _km_inteiro(min(p.km for p in ps))
-        km_max, _ = _km_inteiro(max(max(p.km, p.km_max) for p in ps))
+        mais_longe = max(max(p.km, p.km_max) for p in ps)
+        km_max, _ = _km_inteiro(mais_longe)
+        if menos and mais_longe >= 1.0:
+            km_max = max(km_max, 2)  # 1,3 km não pode virar "menos de 1 km" junto com o mais perto
         grupos.append(Grupo(rumo, len(ps), km_min, km_max, menos, sum(p.n_focos for p in ps)))
     grupos.sort(key=lambda g: (g.menos_de_1km is False, g.km_min, -g.n, geo.DIRECOES.index(g.direcao)))
 
