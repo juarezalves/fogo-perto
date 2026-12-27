@@ -6,9 +6,11 @@ O texto só passa se tudo o que ele afirma estiver nos fatos:
    "N km" com uma distância ou o raio, e "14h20" com a hora do foco mais recente;
 2. toda direção citada (norte, sudeste...) é de um grupo de focos ou de uma parte do território;
 3. não há nome próprio que não esteja nos fatos (lugar, rio, órgão inventado);
-4. não há frase proibida: "sem fogo", "está seguro", "incêndio confirmado", ordens ("ligue",
+4. toda palavra é do vocabulário do aviso (VOCABULARIO). Uma lista de frases proibidas nunca fica
+   completa: "o fogo já foi apagado" e "não representa perigo" não têm número para conferir;
+5. não há frase proibida: "sem fogo", "está seguro", "incêndio confirmado", ordens ("ligue",
    "saia") ou contatos, que ficam no texto fixo;
-5. o essencial está lá: quantos focos estão mais perto, a que distância e em que direção (ou
+6. o essencial está lá: quantos focos estão mais perto, a que distância e em que direção (ou
    quantos estão dentro do território).
 
 Se qualquer regra falha, o aviso usa o texto fixo. A lista de motivos fica no resultado.
@@ -50,8 +52,26 @@ PROIBIDAS = [
     (r"\b\d{3,4}\b(?!\s*(?:km|quil))", "tem número que parece telefone ou código"),
 ]
 
+# Palavras que o modelo pode usar, sem acento. Ficam de fora, de propósito: negação ("não", "sem",
+# "nem"), incêndio e queimada (o foco não é confirmado), gravidade, causa, avanço do fogo,
+# "longe" (tranquiliza) e palavras de tempo sem hora ("agora", "hoje"). Palavra nova é recusada, e o aviso usa o texto fixo.
+VOCABULARIO = set(re.findall(r"[a-z]+", """
+a o as os um uma uns umas ao aos e ou de da do das dos em no na nos nas num numa por pelo pela pelos pelas
+para com que ele ela eles elas dele dela deles delas este esta estes estas esse essa desse dessa neste nesta
+atencao alerta aviso fogo foco focos calor ponto pontos satelite satelites
+ver viu viram visto vista vistos vistas detectou detectado detectados registrou registrado registrados
+identificou identificado identificados observou observado observados encontrou encontrado encontrados
+captou captado captados localizado localizados situado situados indica indicam existe existem
+registro registros imagem imagens deteccao dados mostra mostram mostrou aparece aparecem apareceu apareceram ha foi foram esta estao fica ficam sao tem
+mais outro outra outros outras tambem total todos cada
+km quilometro quilometros distancia hora horas dia
+perto proximo proxima proximos proximas ate entre cerca menos colado colada
+dentro fora borda limite limites parte partes lado lados direcao direcoes regiao volta redor arredores
+territorio terra indigena comunidade aldeia quilombo unidade conservacao area
+recente recentes ultimo ultima ultimos ultimas primeiro
+"""))
+
 PERMITIDAS_MAIUSCULAS = {
-    "nasa", "inpe", "viirs", "modis", "goes", "noaa", "suomi", "npp", "aqua", "terra",
     "atencao", "alerta", "fogo", "aviso", "satelite", "foco", "focos", "o", "a", "os", "as",
 }
 
@@ -134,6 +154,10 @@ def _valores_permitidos(f: Fatos) -> dict[str, set[float]]:
 
 def _nomes_permitidos(f: Fatos) -> set[str]:
     nomes = set(PERMITIDAS_MAIUSCULAS)
+    if "nasa" in f.fontes:
+        nomes |= {"nasa", "firms"}
+    if "inpe" in f.fontes:
+        nomes.add("inpe")
     for parte in [f.comunidade, f.tipo, *f.satelites]:
         nomes |= set(re.findall(r"[a-z0-9]+", normalizar(parte)))
     return nomes
@@ -173,6 +197,10 @@ def verificar(texto: str, f: Fatos) -> Resultado:
     # Repetir o aviso fixo ("não é incêndio confirmado") é permitido.
     t_limpo = re.sub(r"\bnao (?:e|sao) (?:um |uma )?(?:incendios? |queimadas? )?confirmad[oa]s?\b", " ", t_limpo)
 
+    t_limpo = re.sub(r"\bpode ser rocado, queimada ou incendio\b", " ", t_limpo)
+    if f.nivel == "nenhum":
+        t_limpo = re.sub(r"\bnao viu (?:nenhum )?focos?\b", " ", t_limpo)
+
     for padrao, motivo in PROIBIDAS:
         if re.search(padrao, t_limpo):
             motivos.append(motivo)
@@ -210,6 +238,12 @@ def verificar(texto: str, f: Fatos) -> Resultado:
             continue
         if palavra not in permitidos_nomes:
             motivos.append(f"nome que não está nos fatos: {m.group(1)}")
+
+    conhecidas = VOCABULARIO | permitidos_nomes | set(UNIDADES) | set(DIRECOES)
+    estranhas = [p for p in re.findall(r"[a-z]+", t_limpo) if p not in conhecidas]
+    motivos += [f"palavra fora do vocabulário do aviso: {p}" for p in estranhas]
+    if not f.n_dentro and re.search(r"\bdentro (?:do|da) (?:territorio|terra|comunidade|aldeia|area)\b", t_limpo):
+        motivos.append("diz que há foco dentro, e não há")
 
     motivos += _distancias_com_direcao(t_limpo, f)
     motivos += _faltando(t_limpo, f, permitidos)

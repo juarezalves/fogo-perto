@@ -27,6 +27,7 @@ Regras:
 - Escreva os números em algarismos, como no TEXTO BASE.
 - Não diga que não há fogo, que está tudo seguro, nem que o incêndio está confirmado.
 - Não dê ordens nem telefones: a orientação vem depois, num texto fixo.
+- Use as palavras do TEXTO BASE. Não comente a gravidade, a causa nem o avanço do fogo.
 - No máximo 3 frases curtas e 350 caracteres.
 - Responda só com JSON: {"aviso": "..."}"""
 
@@ -50,8 +51,11 @@ def _partes_fixas(f: Fatos, caminho_orientacao: str) -> list[str]:
     ori = orientacao(caminho_orientacao)["o_que_fazer"]
     if f.nivel == "nenhum":
         return [texto.AVISO_NENHUM, *ori["sem_fogo"]]
+    if f.nivel == "sem_dados":
+        return [texto.AVISO_SEM_DADOS, *ori["sem_fogo"]]
     itens = " ".join(ori["com_fogo"])
-    return [texto.AVISO_FOCO, "O que fazer: " + itens[:1].lower() + itens[1:]]
+    parcial = [] if f.dados_completos else [texto.AVISO_PARCIAL]
+    return [*parcial, texto.AVISO_FOCO, "O que fazer: " + itens[:1].lower() + itens[1:]]
 
 
 def _rodape(f: Fatos) -> str:
@@ -105,7 +109,7 @@ def montar(f: Fatos, llm=None, caminho_orientacao: str | Path | None = None) -> 
         caminho_orientacao = get_settings().orientacao_file
     base = texto.nucleo(f)
     nucleo, fonte, motivos, erro = base, "fixo", [], None
-    if llm is not None and f.nivel != "nenhum":
+    if llm is not None and f.nivel not in ("nenhum", "sem_dados"):
         try:
             redigido = redigir_com_modelo(llm, f, base)
             r = verificar(redigido, f)

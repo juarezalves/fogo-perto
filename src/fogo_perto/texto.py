@@ -63,6 +63,12 @@ def nucleo(f: Fatos) -> str:
             f"{_referencia(f)} nas últimas {f.janela_h} horas."
         )
 
+    if f.nivel == "sem_dados":
+        return (
+            f"{f.comunidade}: não consegui consultar todos os dados de satélite das últimas {f.janela_h} horas. "
+            "Por isso, não dá para dizer se há foco de calor por perto."
+        )
+
     partes: list[str] = []
     if f.n_dentro:
         partes.append(
@@ -92,4 +98,6 @@ AVISO_FOCO = (
     "Foco de calor é o que o satélite vê do alto: pode ser roçado, queimada ou incêndio, "
     "e não é incêndio confirmado."
 )
+AVISO_SEM_DADOS = "Isto é uma falha na consulta, não um sinal de que está tudo bem. Se você vir fogo, não espere o aviso."
+AVISO_PARCIAL = "Parte dos dados de satélite não pôde ser consultada agora: pode haver mais focos do que os deste aviso."
 AVISO_NENHUM = "Nuvem e fumaça podem esconder o fogo do satélite. Se você vir fogo, não espere o aviso."

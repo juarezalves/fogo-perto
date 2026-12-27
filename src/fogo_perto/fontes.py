@@ -1,7 +1,7 @@
 """Focos de calor da NASA (FIRMS) e do INPE: download e leitura num formato só.
 
 NASA FIRMS (https://firms.modaps.eosdis.nasa.gov/api/area/csv): API com chave gratuita
-(MAP_KEY), limite de 5.000 transações a cada 10 minutos, de 1 a 10 dias por chamada. Fontes
+(MAP_KEY), limite de 5.000 transações a cada 10 minutos, de 1 a 5 dias por chamada. Fontes
 VIIRS (S-NPP, NOAA-20, NOAA-21, 375 m) e MODIS (1 km), em quase tempo real (_NRT) ou no arquivo
 histórico (_SP). Dados da NASA são de uso livre (CC0, salvo indicação), citando a fonte.
 
@@ -17,7 +17,10 @@ import csv
 import io
 import logging
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+
+import requests
 
 from .modelos import Foco
 
@@ -30,6 +33,10 @@ INPE_MENSAL = INPE_BASE + "/mensal/Brasil/focos_mensal_br_{ym}.csv"
 INPE_10MIN = INPE_BASE + "/10min/focos_10min_{ymd}_{hm}.csv"
 
 FONTES_FIRMS_NRT = ("VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT", "VIIRS_SNPP_NRT")
+FIRMS_MAX_DIAS = 5  # limite da API por chamada (página da API lida em 26/12/2026)
+INPE_ATRASO_H = 6  # sem nenhum foco no Brasil há mais tempo que isto, o arquivo parou de atualizar
+INPE_VIRADA_H = 3  # tolerância para o arquivo do dia aparecer depois da meia-noite UTC
+NRT_GUARDA_DIAS = 60  # antes disso, os focos saem do tempo quase real para o arquivo histórico
 USER_AGENT = "fogo-perto/0.1 (+https://github.com/juarezalves/fogo-perto)"
 
 CONFIANCA_VIIRS = {"l": "baixa", "low": "baixa", "n": "nominal", "nominal": "nominal", "h": "alta", "high": "alta"}
@@ -135,6 +142,10 @@ def ler_inpe(conteudo: str) -> list[Foco]:
 # --------------------------------------------------------------------------- download
 
 
+class FonteIndisponivel(RuntimeError):
+    """A fonte não respondeu ou não tem o arquivo pedido. A mensagem nunca traz a chave."""
+
+
 def _baixar(url: str, timeout: float = 60.0) -> str | None:
     """Texto da URL, ou None se o arquivo não existe (404)."""
     from . import rede
@@ -164,31 +175,90 @@ def baixar_firms(
     se a fonte terminar em _SP)."""
     if not key:
         raise ValueError("falta a chave do FIRMS (FIRMS_MAP_KEY)")
-    if not 1 <= dias <= 10:
-        raise ValueError("o FIRMS aceita de 1 a 10 dias por chamada")
+    if not 1 <= dias <= FIRMS_MAX_DIAS:
+        raise ValueError(f"o FIRMS aceita de 1 a {FIRMS_MAX_DIAS} dias por chamada")
     focos: list[Foco] = []
     for fonte in fontes:
         url = FIRMS_API.format(key=key, fonte=fonte, area=area_texto(bbox), dias=dias)
         if data:
             url += f"/{data.isoformat()}"
-        conteudo = _baixar(url)
-        if conteudo:
-            focos += ler_firms(conteudo)
+        try:
+            conteudo = _baixar(url)
+        except requests.RequestException as exc:  # a mensagem traz a URL, e a URL traz a chave
+            raise FonteIndisponivel(f"FIRMS, {fonte}: {type(exc).__name__}: {exc}".replace(key, "[chave]")) from None
+        if not conteudo:
+            raise FonteIndisponivel(f"FIRMS, {fonte}: sem resposta")
+        focos += ler_firms(conteudo)
     return focos
 
 
-def baixar_inpe_recentes(agora: datetime | None = None, dias: int = 2) -> list[Foco]:
-    """Arquivos diários do INPE de hoje e dos dias anteriores (o de hoje pode não existir)."""
-    agora = agora or datetime.now(UTC)
-    focos: list[Foco] = []
-    for i in range(dias):
-        dia = (agora - timedelta(days=i)).date()
-        conteudo = _baixar(INPE_DIARIO.format(ymd=dia.strftime("%Y%m%d")))
-        if conteudo:
-            focos += ler_inpe(conteudo)
-        else:
-            log.info("INPE ainda não tem o arquivo diário de %s", dia)
-    return focos
+@dataclass
+class Consulta:
+    """Focos lidos e se eles cobrem a janela pedida. Lista vazia com `completa` falso é falta de
+    dado, não ausência de fogo."""
+
+    focos: list[Foco] = field(default_factory=list)
+    completa: bool = False
+    falhas: list[str] = field(default_factory=list)
+
+
+def _dias_da_janela(agora: datetime, janela_h: int) -> list[date]:
+    primeiro, ultimo = (agora - timedelta(hours=janela_h)).astimezone(UTC).date(), agora.astimezone(UTC).date()
+    return [primeiro + timedelta(days=i) for i in range((ultimo - primeiro).days + 1)]
+
+
+def _consultar_inpe(agora: datetime, janela_h: int) -> Consulta:
+    r = Consulta()
+    for dia in _dias_da_janela(agora, janela_h):
+        try:
+            conteudo = _baixar(INPE_DIARIO.format(ymd=dia.strftime("%Y%m%d")))
+            if conteudo:
+                r.focos += ler_inpe(conteudo)
+            elif dia != agora.astimezone(UTC).date() or agora.astimezone(UTC).hour >= INPE_VIRADA_H:
+                r.falhas.append(f"INPE: falta o arquivo de {dia:%d/%m/%Y}")
+        except (requests.RequestException, ValueError) as exc:
+            r.falhas.append(f"INPE, {dia:%d/%m/%Y}: {type(exc).__name__}")
+    ultimo = max((f.quando for f in r.focos if f.quando <= agora), default=None)
+    if not r.falhas and (ultimo is None or agora - ultimo > timedelta(hours=INPE_ATRASO_H)):
+        r.falhas.append(f"INPE: nenhum foco no país nas últimas {INPE_ATRASO_H} horas; o arquivo parece parado")
+    r.completa = not r.falhas
+    return r
+
+
+def _consultar_firms(key: str, bbox: tuple[float, float, float, float], agora: datetime, janela_h: int) -> Consulta:
+    r = Consulta()
+    dias = _dias_da_janela(agora, janela_h)
+    for fonte in FONTES_FIRMS_NRT:
+        for i in range(0, len(dias), FIRMS_MAX_DIAS):
+            lote = dias[i:i + FIRMS_MAX_DIAS]
+            try:
+                r.focos += baixar_firms(key, bbox, dias=len(lote), fontes=(fonte,), data=lote[0])
+            except (FonteIndisponivel, ValueError) as exc:
+                r.falhas.append(str(exc).replace(key, "[chave]"))
+    if datetime.now(UTC) - agora > timedelta(days=NRT_GUARDA_DIAS):
+        r.falhas.append("FIRMS: data antiga demais para os focos em tempo quase real")
+    r.completa = not r.falhas
+    return r
+
+
+def consultar(
+    agora: datetime,
+    bbox: tuple[float, float, float, float],
+    key: str | None = None,
+    janela_h: int = 24,
+) -> Consulta:
+    """Focos do INPE e, com chave, da NASA na janela que termina em `agora`.
+
+    Uma fonte fora do ar não derruba a outra. A consulta é completa quando pelo menos uma das
+    duas cobriu a janela inteira.
+    """
+    partes = [_consultar_inpe(agora, janela_h)]
+    if key:
+        partes.append(_consultar_firms(key, bbox, agora, janela_h))
+    falhas = [m for p in partes for m in p.falhas]
+    for m in falhas:
+        log.warning("consulta de focos: %s", m)
+    return Consulta(na_caixa([f for p in partes for f in p.focos], bbox), any(p.completa for p in partes), falhas)
 
 
 def baixar_inpe_mes(ano: int, mes: int) -> list[Foco]:

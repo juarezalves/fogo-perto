@@ -56,6 +56,7 @@ ROTULO_NIVEL = {
     "perto": ("Fogo perto", "red"),
     "atencao": ("Atenção: fogo na região", "orange"),
     "nenhum": ("O satélite não viu foco por perto", "green"),
+    "sem_dados": ("Dados incompletos: não dá para dizer se há fogo", "orange"),
 }
 
 
@@ -79,13 +80,21 @@ def _tis_para():
     return [(c.id, c.nome, mapping(c.geometria)) for c in comunidades.baixar_funai_tis("PA")]
 
 
+class _Incompleta(Exception):
+    """Leva a consulta incompleta para fora do cache: o Streamlit não guarda exceções, então a
+    próxima visita tenta de novo em vez de repetir a falha por 15 minutos."""
+
+    def __init__(self, consulta):
+        super().__init__("consulta incompleta")
+        self.consulta = consulta
+
+
 @st.cache_data(ttl=15 * 60, show_spinner="Baixando os focos de calor de agora...")
 def _focos_agora(com_key: str, caixa: tuple, tem_chave: bool):
-    agora = datetime.now(UTC)
-    lista = fontes.na_caixa(fontes.baixar_inpe_recentes(agora), caixa)
-    if tem_chave:
-        lista += fontes.baixar_firms(settings.firms_map_key, caixa, dias=2)
-    return lista
+    c = fontes.consultar(datetime.now(UTC), caixa, settings.firms_map_key if tem_chave else None, settings.janela_h)
+    if not c.completa:
+        raise _Incompleta(c)
+    return c.focos
 
 
 @st.cache_data(ttl=24 * 3600, show_spinner="Baixando os focos dessa data no arquivo da NASA...")
@@ -167,11 +176,11 @@ def _anel(com, raio_km):
     return shapely.transform(plano.buffer(raio_km), lambda a: a / [kx, ky] + [c.x, c.y])
 
 
-def _mostrar(com, lista, agora, raio_km):
-    f = fatos.calcular(com, lista, agora=agora, raio_km=raio_km, janela_h=settings.janela_h, perto_km=settings.perto_km)
+def _mostrar(com, lista, agora, raio_km, completa=True):
+    f = fatos.calcular(com, lista, agora=agora, raio_km=raio_km, janela_h=settings.janela_h, perto_km=settings.perto_km, dados_completos=completa)
     llm = _llm()
     usar, aviso_limite = decide_mode(
-        llm is not None and f.nivel != "nenhum",
+        llm is not None and f.nivel not in ("nenhum", "sem_dados"),
         st.session_state.get("usos_modelo", 0),
         settings.demo_session_limit,
         *_limites(),
@@ -213,7 +222,8 @@ raio_km = st.select_slider("Raio do alerta", options=[5, 10, 20], value=settings
 
 if modo.startswith("Exemplo"):
     cen = exemplo.cenarios()
-    escolha = st.selectbox("Cenário", cen, format_func=lambda c: f"{c.comunidade.nome}: {c.descricao}")
+    ABERTURA = next(i for i, c in enumerate(cen) if c.id == "c04")  # abre num caso com fogo e mapa
+    escolha = st.selectbox("Cenário", cen, index=ABERTURA, format_func=lambda c: f"{c.comunidade.nome}: {c.descricao}")
     st.caption("Comunidades e focos inventados, em 12/09/2024 às 18h de Belém.")
     _mostrar(escolha.comunidade, escolha.focos, exemplo.AGORA, raio_km)
 else:
@@ -229,9 +239,13 @@ else:
     escolha = st.selectbox("Terra indígena (Funai)", nomes, format_func=lambda t: t[1])
     com = comunidades.Comunidade(escolha[0], escolha[1], "terra indígena", shape(escolha[2]), fonte="Funai")
     caixa = geo.caixa_com_folga(com.geometria, 40)
+    completa = True
     try:
         if modo.startswith("Agora"):
-            lista = _focos_agora(com.id, caixa, bool(settings.firms_map_key))
+            try:
+                lista = _focos_agora(com.id, caixa, bool(settings.firms_map_key))
+            except _Incompleta as inc:
+                lista, completa = inc.consulta.focos, False
             agora = datetime.now(UTC)
             if not settings.firms_map_key:
                 st.caption("Focos do INPE (sem chave da NASA nesta demo).")
@@ -245,7 +259,7 @@ else:
         log.warning("fonte de focos falhou: %s", redact(str(exc)))
         st.error("Não consegui baixar os focos de calor agora. Tente de novo em alguns minutos.")
         st.stop()
-    _mostrar(com, lista, agora, raio_km)
+    _mostrar(com, lista, agora, raio_km, completa)
 
 st.divider()
 st.caption(

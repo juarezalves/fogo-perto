@@ -18,6 +18,7 @@ import csv
 import io
 import json
 import re
+import unicodedata
 import zipfile
 from collections.abc import Iterable
 from pathlib import Path
@@ -41,6 +42,54 @@ CAMPOS_NOME = ("terrai_nom", "nome_ti", "nome_uc", "nome_aldeia", "nome_aldei", 
 CAMPOS_UF = ("uf_sigla", "uf", "sigla_uf", "estado")
 
 
+ESTADOS = {
+    "AC": "Acre", "AL": "Alagoas", "AM": "Amazonas", "AP": "Amapá", "BA": "Bahia", "CE": "Ceará",
+    "DF": "Distrito Federal", "ES": "Espírito Santo", "GO": "Goiás", "MA": "Maranhão", "MG": "Minas Gerais",
+    "MS": "Mato Grosso do Sul", "MT": "Mato Grosso", "PA": "Pará", "PB": "Paraíba", "PE": "Pernambuco",
+    "PI": "Piauí", "PR": "Paraná", "RJ": "Rio de Janeiro", "RN": "Rio Grande do Norte", "RO": "Rondônia",
+    "RR": "Roraima", "RS": "Rio Grande do Sul", "SC": "Santa Catarina", "SE": "Sergipe", "SP": "São Paulo",
+    "TO": "Tocantins",
+}
+FUSO_UF = {
+    "AC": "America/Rio_Branco", "AM": "America/Manaus", "RO": "America/Porto_Velho", "RR": "America/Boa_Vista",
+    "MT": "America/Cuiaba", "MS": "America/Campo_Grande",
+}  # os outros estados seguem a hora de Belém e Brasília
+FUSO_PADRAO = "America/Belem"
+
+
+def _sem_acento(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s)
+    return "".join(c for c in s if not unicodedata.combining(c)).strip().upper()
+
+
+_SIGLAS = {_sem_acento(nome): sigla for sigla, nome in ESTADOS.items()}
+
+
+def siglas(campo: str | None) -> list[str]:
+    """Siglas dos estados de um campo de UF: "PA", "AM,RR" (Funai) ou "AMAZONAS, PARÁ" (CNUC)."""
+    out = []
+    for parte in re.split(r"[,;/|]", campo or ""):
+        p = _sem_acento(parte)
+        sigla = p if p in ESTADOS else _SIGLAS.get(p)
+        if sigla:
+            out.append(sigla)
+    return out
+
+
+def fuso_da_uf(campo: str | None, geom=None) -> str:
+    """Fuso do estado. Em território de mais de um estado, vale o primeiro da lista. No Amazonas,
+    a oeste da linha de Tabatinga a Porto Acre (Lei 12.876/2013), a hora é a do Acre."""
+    ufs = siglas(campo)
+    if not ufs:
+        return FUSO_PADRAO
+    if ufs[0] == "AM" and geom is not None and not geom.is_empty:
+        c = geom.centroid
+        # Longitude da linha na latitude do centro: Tabatinga (-4,25; -69,94), Porto Acre (-9,59; -67,53).
+        if c.x < -69.94 + (c.y + 4.25) / (-9.59 + 4.25) * (-67.53 + 69.94):
+            return "America/Eirunepe"
+    return FUSO_UF.get(ufs[0], FUSO_PADRAO)
+
+
 def url_funai_tis(uf: str | None = None, formato: str = "application/json") -> str:
     url = FUNAI_WFS.format(camada=FUNAI_TIS, formato=formato)
     if uf:
@@ -52,13 +101,16 @@ def url_funai_aldeias(formato: str = "application/json") -> str:
     return FUNAI_WFS.format(camada=FUNAI_ALDEIAS, formato=formato)
 
 
-def _campo(props: dict, nomes: Iterable[str]) -> str | None:
+def _campo_exato(props: dict, nomes: Iterable[str]) -> str | None:
     baixo = {k.lower(): v for k, v in props.items()}
-    for n in nomes:
-        v = baixo.get(n)
-        if v not in (None, ""):
-            return str(v).strip()
-    for k, v in baixo.items():
+    return next((str(baixo[n]).strip() for n in nomes if baixo.get(n) not in (None, "")), None)
+
+
+def _campo(props: dict, nomes: Iterable[str]) -> str | None:
+    achado = _campo_exato(props, nomes)
+    if achado:
+        return achado
+    for k, v in ((k.lower(), v) for k, v in props.items()):
         if "nom" in k and isinstance(v, str) and v.strip():
             return v.strip()
     return None
@@ -82,7 +134,7 @@ def _prefixo(tipo: str, nome: str) -> str:
     return f"{rotulo} {nome}"
 
 
-def de_geojson(dados: dict | str | Path, tipo: str, fonte: str | None = None, fuso: str = "America/Belem") -> list[Comunidade]:
+def de_geojson(dados: dict | str | Path, tipo: str, fonte: str | None = None, fuso: str | None = None) -> list[Comunidade]:
     if isinstance(dados, (str, Path)) and Path(dados).exists():
         dados = json.loads(Path(dados).read_text(encoding="utf-8"))
     elif isinstance(dados, str):
@@ -97,14 +149,15 @@ def de_geojson(dados: dict | str | Path, tipo: str, fonte: str | None = None, fu
         if not geom.is_valid:
             geom = geom.buffer(0)
         t = props.get("tipo") or tipo
+        uf = _campo_exato(props, CAMPOS_UF)
         out.append(
             Comunidade(
                 id=str(props.get("id") or feat.get("id") or i),
                 nome=_prefixo(t, _titulo(nome)),
                 tipo=t,
                 geometria=geom,
-                fuso=props.get("fuso") or fuso,
-                uf=_campo(props, CAMPOS_UF),
+                fuso=props.get("fuso") or fuso or fuso_da_uf(uf, geom),
+                uf=uf,
                 fonte=fonte or props.get("fonte"),
             )
         )
@@ -124,28 +177,27 @@ def de_shapefile_zip(conteudo: bytes, tipo: str, fonte: str | None = None, filtr
     feats = []
     for sr in leitor.iterShapeRecords():
         props = sr.record.as_dict()
-        if filtro_uf:
-            uf = _campo(props, CAMPOS_UF) or ""
-            if filtro_uf.upper() not in uf.upper():
-                continue
+        if filtro_uf and filtro_uf.upper() not in siglas(_campo_exato(props, CAMPOS_UF)):
+            continue
         feats.append({"type": "Feature", "geometry": sr.shape.__geo_interface__, "properties": props})
     return de_geojson({"features": feats}, tipo, fonte)
 
 
 def de_csv_pontos(conteudo: str, tipo: str = "ponto") -> list[Comunidade]:
-    """CSV com nome, lat e lon (e, se quiser, fuso). Para pontos cadastrados pela comunidade."""
+    """CSV com nome, lat e lon (e, se quiser, uf ou fuso; sem os dois, hora de Belém). Para pontos cadastrados pela comunidade."""
     out = []
     for i, r in enumerate(csv.DictReader(io.StringIO(conteudo.lstrip("\ufeff")))):
         r = {k.strip().lower(): (v or "").strip() for k, v in r.items() if k}
         lat = float(r.get("lat") or r["latitude"])
         lon = float(r.get("lon") or r["longitude"])
+        ponto = Point(lon, lat)
         out.append(
             Comunidade(
                 id=r.get("id") or str(i),
                 nome=r.get("nome") or f"Ponto {i + 1}",
                 tipo=r.get("tipo") or tipo,
-                geometria=Point(lon, lat),
-                fuso=r.get("fuso") or "America/Belem",
+                geometria=ponto,
+                fuso=r.get("fuso") or fuso_da_uf(r.get("uf"), ponto),
                 uf=r.get("uf"),
                 fonte="cadastro próprio",
             )

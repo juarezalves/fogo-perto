@@ -22,7 +22,7 @@ TRANSIENT = re.compile(
     r"ServiceUnavailable",
     re.IGNORECASE,
 )
-_SECRET_NAMES = re.compile(r"(API_KEY|TOKEN|SECRET)$")
+_SECRET_NAMES = re.compile(r"(KEY|TOKEN|SECRET)$")
 _KEY_SHAPES = re.compile(r"\b(AIza[0-9A-Za-z_\-]{20,}|gsk_[0-9A-Za-z]{20,}|sk-[0-9A-Za-z_\-]{20,})")
 
 PROVIDER_SETUP = {

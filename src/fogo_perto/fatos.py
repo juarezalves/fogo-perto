@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from shapely.geometry import Point
+
 from . import geo
 from .modelos import ORDEM_FAMILIA, RESOLUCAO_KM, Comunidade, Fatos, Foco, Grupo
 
@@ -52,19 +54,26 @@ def juntar_repetidos(focos: Iterable[Foco], janela_h: float = 48.0) -> list[tupl
     sensor mais fino e, entre esses, o mais recente; o número devolvido diz quantas vezes o lugar
     foi visto. Sem isso, um fogo que o GOES vê a cada 10 minutos viraria dezenas de "focos".
     """
+    return [(vistos[0], len(vistos)) for vistos in _lugares(focos, janela_h)]
+
+
+def _lugares(focos: Iterable[Foco], janela_h: float) -> list[list[Foco]]:
+    """Todas as vezes em que cada lugar foi visto. O primeiro de cada lista é o que fica."""
     ordenados = sorted(focos, key=lambda f: (ORDEM_FAMILIA[f.familia], -f.quando.timestamp()))
-    mantidos: list[list] = []  # [foco, vezes]
+    mantidos: list[list[Foco]] = []
+    grade = geo.Grade(max(RESOLUCAO_KM.values()), max((abs(f.lat) for f in ordenados), default=0.0))
     for f in ordenados:
-        for item in mantidos:
-            k = item[0]
+        for i in grade.perto(f.lat, f.lon):
+            k = mantidos[i][0]
             tol = max(RESOLUCAO_KM[f.familia], RESOLUCAO_KM[k.familia])
             perto = geo.distancia_pontos_km(f.lat, f.lon, k.lat, k.lon) <= tol
             if perto and abs((f.quando - k.quando).total_seconds()) <= janela_h * 3600:
-                item[1] += 1
+                mantidos[i].append(f)
                 break
         else:
-            mantidos.append([f, 1])
-    return [(f, n) for f, n in mantidos]
+            grade.incluir(len(mantidos), f.lat, f.lon)
+            mantidos.append([f])
+    return mantidos
 
 
 LIGACAO_KM = 1.5  # focos a até esta distância um do outro são o mesmo ponto de fogo
@@ -110,8 +119,14 @@ def agrupar_pontos(focos: list[Foco], medidos=None) -> list[list[tuple[Foco, flo
             i = pai[i]
         return i
 
+    alcance = max(LIGACAO_KM, 1.2 * max(RESOLUCAO_KM.values()))
+    grade = geo.Grade(alcance, max((abs(item[0].lat) for item in itens), default=0.0))
+    for i, item in enumerate(itens):
+        grade.incluir(i, item[0].lat, item[0].lon)
     for i in range(len(itens)):
-        for j in range(i + 1, len(itens)):
+        for j in grade.perto(itens[i][0].lat, itens[i][0].lon):
+            if j <= i:
+                continue
             a, b = itens[i][0], itens[j][0]
             tol = max(LIGACAO_KM, 1.2 * max(RESOLUCAO_KM[a.familia], RESOLUCAO_KM[b.familia]))
             if geo.distancia_pontos_km(a.lat, a.lon, b.lat, b.lon) <= tol:
@@ -122,14 +137,18 @@ def agrupar_pontos(focos: list[Foco], medidos=None) -> list[list[tuple[Foco, flo
     return list(grupos.values())
 
 
-def _ponto(comunidade: Comunidade, grupo: list[tuple[Foco, float, str]]) -> PontoDeFogo:
+def _ponto(medidor: geo.Medidor, grupo: list[tuple[Foco, float, str]]) -> PontoDeFogo:
     focos = [f for f, _d, _r in grupo]
     internos = [(f, r) for f, d, r in grupo if d == 0.0]
     if internos:
         # Direção da parte do território onde o ponto está, pelo centro dos focos de dentro.
         lat = sum(f.lat for f, _r in internos) / len(internos)
         lon = sum(f.lon for f, _r in internos) / len(internos)
-        _d, rumo = geo.medir(comunidade.geometria, lat, lon)
+        # O centro dos focos pode cair fora (território em L ou com buraco); aí vale a borda.
+        if medidor.geom.covers(Point(lon, lat)):
+            rumo = medidor.parte(lat, lon)
+        else:
+            _d, rumo = geo.medir(medidor.geom, lat, lon)
         return PontoDeFogo(focos, 0.0, rumo, True)
     f, d, rumo = min(grupo, key=lambda x: x[1])
     return PontoDeFogo(focos, d, rumo, False, max(x[1] for x in grupo))
@@ -139,7 +158,8 @@ def pontos_de_fogo(comunidade: Comunidade, focos: Iterable[Foco], raio_km: float
     """Pontos de fogo a até raio_km (para o mapa da demo), depois de juntar repetidos."""
     unicos = [f for f, _n in juntar_repetidos(list(focos))]
     medidos = focos_no_raio(comunidade, unicos, raio_km)
-    return [_ponto(comunidade, g) for g in agrupar_pontos([m[0] for m in medidos], medidos)]
+    medidor = geo.Medidor(comunidade.geometria)
+    return [_ponto(medidor, g) for g in agrupar_pontos([m[0] for m in medidos], medidos)]
 
 
 def _km_inteiro(d: float) -> tuple[int, bool]:
@@ -159,6 +179,7 @@ def calcular(
     perto_km: int = 5,
     familias: tuple[str, ...] = ("viirs", "modis", "goes"),
     viirs_baixa: bool = False,
+    dados_completos: bool = True,
 ) -> Fatos:
     """Fatos do alerta para uma comunidade.
 
@@ -166,7 +187,11 @@ def calcular(
     - raio: só entram focos a até `raio_km` km da borda (ou do ponto);
     - VIIRS de confiança baixa fica de fora, a não ser que `viirs_baixa` seja verdadeiro;
     - nível: "dentro" se há foco dentro do território, "perto" se o mais perto está a até
-      `perto_km`, "atencao" se está a até `raio_km`, e "nenhum" se o satélite não viu nada.
+      `perto_km`, "atencao" se está a até `raio_km`, e "nenhum" se o satélite não viu nada;
+    - sem foco e com `dados_completos` falso, o nível é "sem_dados": faltou dado, e isso não pode
+      virar "o satélite não viu foco";
+    - a hora e os satélites contam todas as vezes em que cada lugar foi visto, não só o foco que
+      ficou depois de juntar os repetidos.
     """
     agora = agora or datetime.now(UTC)
     inicio = agora - timedelta(hours=janela_h)
@@ -183,12 +208,16 @@ def calcular(
     ]
 
     medidos: list[tuple[Foco, float, str]] = []
-    for f, _vezes in juntar_repetidos(candidatos, janela_h):
-        d, rumo = geo.medir(comunidade.geometria, f.lat, f.lon)
-        if d <= raio_km:
-            medidos.append((f, d, rumo))
+    vistos_no_raio: list[Foco] = []
+    medidor = geo.Medidor(comunidade.geometria)
+    for vistos in _lugares(candidatos, janela_h):
+        f = vistos[0]
+        medida = medidor.ate(f.lat, f.lon, raio_km)
+        if medida:
+            medidos.append((f, *medida))
+            vistos_no_raio += vistos
 
-    pontos = [_ponto(comunidade, grupo) for grupo in agrupar_pontos([m[0] for m in medidos], medidos)]
+    pontos = [_ponto(medidor, grupo) for grupo in agrupar_pontos([m[0] for m in medidos], medidos)]
     dentro = [p for p in pontos if p.dentro]
     fora = [p for p in pontos if not p.dentro]
 
@@ -211,16 +240,16 @@ def calcular(
     elif grupos:
         nivel = "atencao"
     else:
-        nivel = "nenhum"
+        nivel = "nenhum" if dados_completos else "sem_dados"
 
     hora = data = None
     if medidos:
-        ultimo = max(f.quando for f, _d, _r in medidos).astimezone(ZoneInfo(comunidade.fuso))
+        ultimo = max(f.quando for f in vistos_no_raio).astimezone(ZoneInfo(comunidade.fuso))
         hora = f"{ultimo.hour}h{ultimo.minute:02d}"
         data = f"{ultimo.day:02d}/{ultimo.month:02d}"
 
-    satelites = sorted({nome_satelite(f.satelite) for f, _d, _r in medidos})
-    fontes = sorted({f.fonte for f, _d, _r in medidos})
+    satelites = sorted({nome_satelite(f.satelite) for f in vistos_no_raio})
+    fontes = sorted({f.fonte for f in vistos_no_raio})
     return Fatos(
         comunidade=comunidade.nome,
         tipo=comunidade.tipo,
@@ -239,6 +268,7 @@ def calcular(
         satelites=satelites,
         fontes=fontes,
         gerado_em=agora.isoformat(timespec="minutes"),
+        dados_completos=dados_completos,
     )
 
 
@@ -247,10 +277,11 @@ def focos_no_raio(
 ) -> list[tuple[Foco, float, str]]:
     """Focos a até raio_km da comunidade, com distância e direção (para o mapa da demo)."""
     oeste, sul, leste, norte = geo.caixa_com_folga(comunidade.geometria, raio_km + 1)
+    medidor = geo.Medidor(comunidade.geometria)
     out = []
     for f in focos:
         if oeste <= f.lon <= leste and sul <= f.lat <= norte:
-            d, rumo = geo.medir(comunidade.geometria, f.lat, f.lon)
-            if d <= raio_km:
-                out.append((f, d, rumo))
+            medida = medidor.ate(f.lat, f.lon, raio_km)
+            if medida:
+                out.append((f, *medida))
     return out

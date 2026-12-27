@@ -64,7 +64,7 @@ def test_firms_valida_dias_e_chave():
     with pytest.raises(ValueError):
         fontes.baixar_firms("", (-1, -1, 1, 1))
     with pytest.raises(ValueError):
-        fontes.baixar_firms("k", (-1, -1, 1, 1), dias=11)
+        fontes.baixar_firms("k", (-1, -1, 1, 1), dias=6)
 
 
 def test_url_firms(monkeypatch):
@@ -72,5 +72,5 @@ def test_url_firms(monkeypatch):
     monkeypatch.setattr(fontes, "_baixar", lambda u, timeout=60: urls.append(u) or FIRMS_CSV)
     from datetime import date
 
-    fontes.baixar_firms("CHAVE", (-59.0, -10.0, -46.0, 2.7), dias=10, fontes=("VIIRS_SNPP_SP",), data=date(2024, 9, 1))
-    assert urls == ["https://firms.modaps.eosdis.nasa.gov/api/area/csv/CHAVE/VIIRS_SNPP_SP/-59.0000,-10.0000,-46.0000,2.7000/10/2024-09-01"]
+    fontes.baixar_firms("CHAVE", (-59.0, -10.0, -46.0, 2.7), dias=5, fontes=("VIIRS_SNPP_SP",), data=date(2024, 9, 1))
+    assert urls == ["https://firms.modaps.eosdis.nasa.gov/api/area/csv/CHAVE/VIIRS_SNPP_SP/-59.0000,-10.0000,-46.0000,2.7000/5/2024-09-01"]

@@ -56,3 +56,31 @@ def test_salvar_e_carregar(tmp_path):
 def test_url_funai_por_uf():
     u = comunidades.url_funai_tis("pa")
     assert "typeName=Funai:tis_poligonais" in u and "uf_sigla%20LIKE%20%27%25PA%25%27" in u
+
+
+def test_siglas_dos_dois_cadastros():
+    assert comunidades.siglas("PA") == ["PA"]
+    assert comunidades.siglas("AMAZONAS, PARÁ") == ["AM", "PA"]
+    assert comunidades.siglas("MATO GROSSO DO SUL") == ["MS"]
+    for outro in ("SÃO PAULO", "PARANÁ", "PARAÍBA"):
+        assert "PA" not in comunidades.siglas(outro)
+    assert comunidades.siglas(None) == []
+
+
+def test_fuso_do_estado():
+    def fuso(uf, lon, lat):
+        g = {"features": [{"geometry": {"type": "Point", "coordinates": [lon, lat]}, "properties": {"terrai_nom": "X", "uf_sigla": uf}}]}
+        return comunidades.de_geojson(g, "terra indígena")[0].fuso
+
+    assert fuso("PA", -52, -4) == "America/Belem"
+    assert fuso("AC", -68, -9) == "America/Rio_Branco"
+    assert fuso("AM", -60, -3) == "America/Manaus"
+    assert fuso("AM", -71, -6) == "America/Eirunepe"  # Vale do Javari
+    assert fuso("AM", -67, -0.5) == "America/Manaus"  # Alto Rio Negro
+    assert fuso("MT", -54, -12) == "America/Cuiaba"
+    assert fuso(None, -52, -4) == "America/Belem"
+
+
+def test_csv_com_uf_usa_o_fuso_do_estado():
+    [c] = comunidades.de_csv_pontos("nome,lat,lon,uf\nAldeia X,-9.0,-68.0,AC\n")
+    assert c.fuso == "America/Rio_Branco"

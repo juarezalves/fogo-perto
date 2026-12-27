@@ -7,7 +7,8 @@ from datetime import datetime
 from typing import Literal
 
 Familia = Literal["viirs", "modis", "goes", "outro"]
-Nivel = Literal["dentro", "perto", "atencao", "nenhum"]
+# "sem_dados": nenhum foco lido, mas as fontes não responderam por inteiro; não é "nenhum".
+Nivel = Literal["dentro", "perto", "atencao", "nenhum", "sem_dados"]
 
 # Tamanho aproximado do pixel de cada família de sensor, em km. Serve para juntar o mesmo ponto
 # visto por satélites diferentes: dois focos mais perto que o pixel do sensor mais grosseiro são
@@ -79,6 +80,7 @@ class Fatos:
     satelites: list[str] = field(default_factory=list)
     fontes: list[str] = field(default_factory=list)
     gerado_em: str | None = None
+    dados_completos: bool = True  # falso se as fontes não cobriram a janela inteira
 
     @property
     def mais_perto(self) -> Grupo | None:

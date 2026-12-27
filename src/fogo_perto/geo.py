@@ -72,6 +72,36 @@ def medir(geom, lat: float, lon: float) -> tuple[float, str]:
     return math.hypot(dx, dy), direcao(dx, dy)
 
 
+class Medidor:
+    """Mesma conta de `medir`, para muitos focos e uma comunidade só.
+
+    Dentro ou fora se decide em graus, com a geometria preparada: a projeção só muda a escala dos
+    eixos, então o resultado é o mesmo. Projetar o contorno inteiro, que é a parte cara num
+    território de milhares de vértices, fica só para os focos de fora que podem estar no raio.
+    """
+
+    def __init__(self, geom):
+        self.geom = geom
+        self.ponto = geom.geom_type == "Point"
+        self.centro = geom.representative_point() if geom.centroid.is_empty else geom.centroid
+        shapely.prepare(geom)
+
+    def parte(self, lat: float, lon: float) -> str:
+        """Direção em relação ao centro do território ("na parte norte")."""
+        dx, dy = (lon - self.centro.x) * math.cos(math.radians(lat)), lat - self.centro.y
+        return direcao(dx, dy) if (dx or dy) else "centro"
+
+    def ate(self, lat: float, lon: float, raio_km: float) -> tuple[float, str] | None:
+        """Distância e direção, ou None se o foco está a mais de raio_km."""
+        if not self.ponto and self.geom.covers(Point(lon, lat)):
+            return 0.0, self.parte(lat, lon)
+        oeste, sul, leste, norte = caixa_com_folga(Point(lon, lat), raio_km * 1.02 + 0.1)
+        if not self.geom.intersects(shapely.box(oeste, sul, leste, norte)):
+            return None
+        d, rumo = medir(self.geom, lat, lon)
+        return (d, rumo) if d <= raio_km else None
+
+
 def caixa_com_folga(geom, folga_km: float) -> tuple[float, float, float, float]:
     """Retângulo (oeste, sul, leste, norte) em graus que cobre a geometria e mais folga_km."""
     oeste, sul, leste, norte = geom.bounds
@@ -87,6 +117,34 @@ def distancia_pontos_km(lat1: float, lon1: float, lat2: float, lon2: float) -> f
     dp, dl = p2 - p1, math.radians(lon2 - lon1)
     a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
     return 2 * RAIO_TERRA_KM * math.asin(math.sqrt(a))
+
+
+class Grade:
+    """Índice por quadrícula: devolve só os itens que podem estar a até `alcance_km` de um ponto.
+
+    Evita comparar cada foco com todos os outros. `perto` devolve um superconjunto dos vizinhos,
+    em ordem de inclusão; quem chama ainda mede a distância.
+    """
+
+    def __init__(self, alcance_km: float, lat_max: float):
+        folga = 1.01 * alcance_km / graus_para_km_lat()
+        self._dlat = folga
+        self._dlon = folga / max(math.cos(math.radians(min(abs(lat_max) + folga, 89.0))), 0.01)
+        self._celulas: dict[tuple[int, int], list[int]] = {}
+
+    def _celula(self, lat: float, lon: float) -> tuple[int, int]:
+        return math.floor(lat / self._dlat), math.floor(lon / self._dlon)
+
+    def incluir(self, i: int, lat: float, lon: float) -> None:
+        self._celulas.setdefault(self._celula(lat, lon), []).append(i)
+
+    def perto(self, lat: float, lon: float) -> list[int]:
+        a, b = self._celula(lat, lon)
+        achados: list[int] = []
+        for x in (a - 1, a, a + 1):
+            for y in (b - 1, b, b + 1):
+                achados += self._celulas.get((x, y), [])
+        return sorted(achados)
 
 
 def deslocar(lat: float, lon: float, km: float, rumo_graus: float) -> tuple[float, float]:

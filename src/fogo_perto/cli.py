@@ -28,12 +28,12 @@ def _llm(sem_modelo: bool):
     if sem_modelo:
         return None
     from .config import get_settings
-    from .llm import build_llm
+    from .llm import build_llm, redact
 
     try:
         return build_llm(get_settings())
     except Exception as exc:  # pacote ou chave faltando: segue com o texto fixo
-        print(f"(sem modelo: {type(exc).__name__}: {exc})", file=sys.stderr)
+        print(f"(sem modelo: {type(exc).__name__}: {redact(str(exc))})", file=sys.stderr)
         return None
 
 
@@ -66,17 +66,16 @@ def cmd_alertar(a) -> int:
         print("nenhuma comunidade encontrada", file=sys.stderr)
         return 1
     agora = _agora(a.agora)
+    raio, janela = a.raio or s.raio_km, a.janela or s.janela_h
     if a.focos:
-        lista = fontes.ler_csv_proprio(a.focos)
+        lista, completa = fontes.ler_csv_proprio(a.focos), True
     else:
-        lista = fontes.baixar_inpe_recentes(agora)
-        if s.firms_map_key:
-            caixa = _caixa_de(coms, a.raio or s.raio_km)
-            lista += fontes.baixar_firms(s.firms_map_key, caixa, dias=2)
+        c = fontes.consultar(agora, _caixa_de(coms, raio), s.firms_map_key, janela)
+        lista, completa = c.focos, c.completa
     llm = _llm(a.sem_modelo)
     saida = []
     for c in coms:
-        f = fatos.calcular(c, lista, agora=agora, raio_km=a.raio or s.raio_km, janela_h=a.janela or s.janela_h, perto_km=s.perto_km)
+        f = fatos.calcular(c, lista, agora=agora, raio_km=raio, janela_h=janela, perto_km=s.perto_km, dados_completos=completa)
         if a.so_com_fogo and f.nivel == "nenhum":
             continue
         av = aviso.montar(f, llm)
@@ -121,7 +120,7 @@ def cmd_baixar_focos_historico(a) -> int:
     todos = []
     d = inicio
     while d <= fim:
-        dias = min(10, (fim - d).days + 1)
+        dias = min(fontes.FIRMS_MAX_DIAS, (fim - d).days + 1)
         for fonte in a.fontes.split(","):
             lote = fontes.baixar_firms(key, caixa, dias=dias, fontes=(fonte,), data=d)
             todos += lote

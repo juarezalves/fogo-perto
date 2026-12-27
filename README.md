@@ -64,16 +64,21 @@ comunidades (Funai, MMA, CSV) ────────────────�
    indígenas que passam de 300 km de largura.
 5. **Fatos** ([`modelos.py`](src/fogo_perto/modelos.py)): nível (dentro, perto até 5 km, atenção
    até o raio de 10 km, nenhum), pontos de fogo agrupados por direção, com a distância mínima e máxima,
-   hora do mais recente no fuso da comunidade, satélites e fontes.
+   hora do mais recente no fuso da comunidade, satélites e fontes. A hora é a da última vez que
+   qualquer satélite viu o fogo. O fuso vem do estado; em território de mais de um estado, vale o
+   primeiro da lista da fonte. Num CSV próprio, use a coluna `uf` ou `fuso`; sem elas, vale a hora
+   de Belém.
 6. **Texto** ([`texto.py`](src/fogo_perto/texto.py), [`aviso.py`](src/fogo_perto/aviso.py)): o
    texto fixo é montado só com os fatos. Com modelo configurado, o Gemini recebe os fatos em JSON
    e o texto fixo e reescreve a primeira frase. Quando o satélite não viu nada, o modelo nem é
-   chamado: é a frase em que um erro ("não há fogo") faria mais mal.
+   chamado: é a frase em que um erro ("não há fogo") faria mais mal. Se faltou dado (arquivo do
+   INPE ausente ou parado, NASA fora do ar), o aviso diz que não conseguiu consultar, em vez de
+   dizer que o satélite não viu foco.
 7. **Verificador** ([`verificador.py`](src/fogo_perto/verificador.py)): o texto do modelo é
    recusado se tiver número, distância, direção, hora, data ou nome que não está nos fatos; se
    ligar uma distância à direção errada ("5 km ao norte" quando o grupo do norte está a 2 km);
    se disser que não há fogo, que está seguro ou que o incêndio está confirmado; se der ordem ou
-   contato; ou se deixar de dizer quantos focos, a que distância e em que direção.
+   contato; se usar palavra fora do vocabulário do aviso; ou se deixar de dizer quantos focos, a que distância e em que direção.
 8. **Partes fixas** ([`data/orientacao.yaml`](data/orientacao.yaml)): o aviso de que foco não é
    incêndio confirmado, o "o que fazer" e a fonte dos dados. O "o que fazer" vem do folheto da
    campanha Amazônia sem Incêndios, do Ibama, e das recomendações do Ministério da Saúde para
@@ -83,7 +88,7 @@ comunidades (Funai, MMA, CSV) ────────────────�
 
 | Dado | Fonte | Acesso | Licença |
 |---|---|---|---|
-| Focos VIIRS e MODIS | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/api/area/csv) | API com chave grátis (e-mail), 5.000 transações a cada 10 min, 1 a 10 dias por chamada, quase tempo real e arquivo histórico | Dados da NASA são de uso livre (CC0, salvo indicação), citando a fonte |
+| Focos VIIRS e MODIS | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/api/area/csv) | API com chave grátis (e-mail), 5.000 transações a cada 10 min, 1 a 5 dias por chamada, quase tempo real e arquivo histórico | Dados da NASA são de uso livre (CC0, salvo indicação), citando a fonte |
 | Focos de todos os satélites, inclusive GOES | [INPE, Programa Queimadas](https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/) | CSV sem chave: a cada 10 min (janela de uns dois dias), diário, mensal e anual | Gratuito; a licença não está escrita no site |
 | Terras indígenas e aldeias | [Funai, geoprocessamento](https://www.gov.br/funai/pt-br/atuacao/terras-indigenas/geoprocessamento-e-mapas) | GeoServer (WFS), filtro por UF, atualização mensal | Pode ser reproduzido citando a fonte |
 | Unidades de conservação | [MMA, CNUC](https://dados.mma.gov.br/dataset/unidadesdeconservacao) | Shapefile (agosto de 2025) | CC BY |
@@ -129,6 +134,12 @@ faz isso com as contagens. É o próximo ajuste.
 
 O texto bom recusado nos fixos é "o foco mais perto está a 2 km": certo, mas sem dizer quantos
 pontos de fogo. Recusar é o lado seguro, porque o aviso cai no texto fixo, que diz.
+
+Além dos números, o texto só pode usar um vocabulário fechado. Uma lista de frases proibidas
+deixava passar "o fogo já foi apagado" ou "não representa perigo", que não têm número para
+conferir. O custo é recusar também textos bons: numa conferência com 10 paráfrases novas, escritas
+à mão, 5 foram recusadas por palavras inofensivas ("olá", "pessoal", "muito perto"). Nesses casos
+sai o texto fixo. Quanto isso pesa com um modelo de verdade ainda está por medir (abaixo).
 
 Um cuidado: os cenários e os textos foram escritos por mim, junto com as regras. Os números
 mostram que as travas pegam os erros que eu soube imaginar, não todos os erros que um modelo pode

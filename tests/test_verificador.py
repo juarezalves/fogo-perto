@@ -98,3 +98,43 @@ def test_sorteados_finais_so_escapam_contagens_que_existem_nos_fatos():
     r = verificador_eval.avaliar_sorteados(60, 2026)
     assert r["bons_ok"] == r["bons_total"]
     assert set(r["escapes"]) <= {"contagem trocada", "contagem de pontos trocada"}
+
+
+BASE = "Serra do Jabuti: 1 ponto de fogo a 3 km do território, ao sul."
+
+
+@pytest.mark.parametrize(
+    "frase",
+    [
+        "O fogo já foi apagado.", "Não representa perigo.", "Não oferece risco.", "A situação está sob controle.",
+        "É um incêndio de grandes proporções.", "O fogo está avançando para as casas.", "É só uma queimada controlada.",
+        "Altamira também foi atingida.", "O fogo foi visto pelo GOES.", "Fiquem calmos.", "Deixem suas casas agora.",
+        "O fogo está longe.", "O fogo está dentro do território.", "O fogo não está perto.", "Ninguém precisa se preocupar.",
+        "Bebam muita água.", "O vento leva a fumaça para a aldeia.", "Foi causado por roçado.",
+    ],
+)
+def test_frase_sem_numero_que_o_codigo_nao_calculou(frase):
+    f = F("c03")
+    assert verificar(BASE, f).ok
+    assert not verificar(f"{BASE} {frase}", f).ok
+
+
+def test_fonte_so_se_estiver_nos_fatos():
+    f = F("c03")
+    assert not verificar(BASE + " Dados do INPE.", f).ok
+    f.fontes = ["inpe"]
+    assert verificar(BASE + " Dados do INPE.", f).ok
+
+
+@pytest.mark.parametrize(
+    "cid,bom",
+    [
+        ("c02", "Atenção, comunidade Rio das Garças: um ponto de fogo com 3 focos de calor foi identificado entre 8 e 9 km a leste do território."),
+        ("c03", "Serra do Jabuti: existe 1 ponto de fogo localizado a 3 km ao sul do território."),
+        ("c04", "Lago Verde: foi visto 1 ponto de fogo dentro do território, ao norte, com 2 focos de calor. Outro ponto está a 4 km a leste."),
+        ("c06", "Atenção, Aldeia Pedra Branca: tem 1 ponto de fogo a 6 km da comunidade, a nordeste. A última imagem foi às 16h00 de 12/09."),
+    ],
+)
+def test_sinonimos_neutros_passam(cid, bom):
+    r = verificar(bom, F(cid))
+    assert r.ok, r.motivos
